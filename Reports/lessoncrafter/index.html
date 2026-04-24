@@ -1,0 +1,1490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LessonCrafter — A Motion Lesson Engine for Geoinformatics &amp; Technical Education</title>
+  <meta name="description" content="LessonCrafter renders timed, narrated, motion-graphic lessons from prompts, PPTX, PDF, Markdown, LaTeX, and transcripts. Offline-first. Submitted to CATCON / ISPRS." />
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+  <link rel="stylesheet" href="https://unpkg.com/aos@2.3.4/dist/aos.css" />
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <script src="https://unpkg.com/aos@2.3.4/dist/aos.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            ink:     { 950: '#05070d', 900: '#0a0f1e', 850: '#0d1423', 800: '#111a2e', 700: '#1a2540', 600: '#26314a' },
+            frost:   { 50: '#f8fafc', 100: '#e2e8f0', 200: '#cbd5e1', 300: '#94a3b8', 400: '#64748b', 500: '#475569' },
+            sapphire:{ 300: '#7dd3fc', 400: '#38bdf8', 500: '#0ea5e9', 600: '#0284c7', 700: '#0369a1' },
+            cyan2:   { 400: '#22d3ee', 500: '#06b6d4' },
+            amber2:  { 300: '#fcd34d', 400: '#fbbf24', 500: '#f59e0b', 600: '#d97706' },
+            emerald2:{ 400: '#34d399', 500: '#10b981' },
+          },
+          fontFamily: {
+            sans:    ['Inter', 'system-ui', 'sans-serif'],
+            display: ['"Space Grotesk"', 'Inter', 'sans-serif'],
+            mono:    ['"JetBrains Mono"', 'monospace'],
+          },
+          boxShadow: {
+            'ring-sapphire': '0 0 0 1px rgba(14,165,233,0.35), 0 12px 40px -12px rgba(14,165,233,0.35)',
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    html { scroll-behavior: smooth; }
+    body {
+      background: #05070d;
+      color: #e5e7eb;
+      font-family: 'Inter', system-ui, sans-serif;
+      font-feature-settings: "ss01", "cv11";
+      -webkit-font-smoothing: antialiased;
+    }
+    .font-display { font-family: 'Space Grotesk', Inter, sans-serif; letter-spacing: -0.02em; }
+    .font-mono-num { font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; }
+
+    .hero-bg {
+      background-image:
+        radial-gradient(ellipse 80% 50% at 50% -10%, rgba(14,165,233,0.18), transparent 60%),
+        radial-gradient(ellipse 60% 40% at 90% 30%, rgba(245,158,11,0.08), transparent 60%),
+        radial-gradient(ellipse 50% 40% at 10% 70%, rgba(16,185,129,0.06), transparent 60%),
+        linear-gradient(rgba(148,163,184,0.05) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(148,163,184,0.05) 1px, transparent 1px),
+        #05070d;
+      background-size: 100% 100%, 100% 100%, 100% 100%, 56px 56px, 56px 56px, 100% 100%;
+    }
+
+    .glass {
+      background: linear-gradient(180deg, rgba(26,37,64,0.55), rgba(13,20,35,0.55));
+      backdrop-filter: blur(18px) saturate(130%);
+      -webkit-backdrop-filter: blur(18px) saturate(130%);
+      border: 1px solid rgba(148, 163, 184, 0.12);
+    }
+    .glass-strong {
+      background: linear-gradient(180deg, rgba(26,37,64,0.85), rgba(13,20,35,0.9));
+      backdrop-filter: blur(22px) saturate(150%);
+      -webkit-backdrop-filter: blur(22px) saturate(150%);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+    }
+    .hairline {
+      height: 1px;
+      background-image: linear-gradient(90deg, transparent, rgba(148,163,184,0.28), transparent);
+    }
+
+    .text-gradient-cool {
+      background: linear-gradient(120deg, #f8fafc 0%, #7dd3fc 45%, #22d3ee 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    .text-gradient-warm {
+      background: linear-gradient(120deg, #fcd34d 0%, #f59e0b 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #0ea5e9 0%, #0369a1 100%);
+      box-shadow: 0 10px 30px -10px rgba(14,165,233,0.6), inset 0 1px 0 rgba(255,255,255,0.18);
+      transition: transform .2s ease, box-shadow .2s ease;
+    }
+    .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 14px 36px -10px rgba(14,165,233,0.7), inset 0 1px 0 rgba(255,255,255,0.22); }
+
+    .btn-ghost {
+      background: rgba(255,255,255,0.03);
+      border: 1px solid rgba(148,163,184,0.18);
+      transition: background .2s ease, border-color .2s ease;
+    }
+    .btn-ghost:hover { background: rgba(148,163,184,0.08); border-color: rgba(148,163,184,0.32); }
+
+    video { border-radius: 14px; background: #000; width: 100%; display: block; }
+
+    /* Custom scrollbar */
+    ::-webkit-scrollbar { width: 10px; height: 10px; }
+    ::-webkit-scrollbar-track { background: #05070d; }
+    ::-webkit-scrollbar-thumb { background: #1a2540; border-radius: 10px; }
+    ::-webkit-scrollbar-thumb:hover { background: #26314a; }
+
+    .status-dot { position: relative; width: 8px; height: 8px; border-radius: 9999px; background: #10b981; }
+    .status-dot::after {
+      content: '';
+      position: absolute; inset: -4px;
+      border-radius: 9999px; border: 1px solid #10b981;
+      animation: ping 2.2s cubic-bezier(0,0,0.2,1) infinite;
+    }
+    @keyframes ping { 0% { transform: scale(0.8); opacity: 0.9; } 80%, 100% { transform: scale(2); opacity: 0; } }
+
+    .card-hover { transition: transform .25s ease, border-color .25s ease, box-shadow .25s ease; }
+    .card-hover:hover { transform: translateY(-2px); border-color: rgba(56,189,248,0.35); box-shadow: 0 20px 60px -24px rgba(14,165,233,0.4); }
+
+    .kbd { font-family: 'JetBrains Mono', monospace; font-size: 11px; padding: 2px 6px; border: 1px solid rgba(148,163,184,0.25); border-bottom-width: 2px; border-radius: 4px; background: rgba(148,163,184,0.05); color: #cbd5e1; }
+
+    .chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 500; border: 1px solid rgba(148,163,184,0.18); background: rgba(148,163,184,0.04); color: #cbd5e1; letter-spacing: 0.02em; }
+    .chip-sapphire { border-color: rgba(56,189,248,0.35); background: rgba(14,165,233,0.08); color: #7dd3fc; }
+    .chip-amber    { border-color: rgba(245,158,11,0.35); background: rgba(245,158,11,0.08); color: #fcd34d; }
+    .chip-emerald  { border-color: rgba(16,185,129,0.35); background: rgba(16,185,129,0.08); color: #34d399; }
+    .chip-cyan     { border-color: rgba(34,211,238,0.35); background: rgba(34,211,238,0.08); color: #67e8f9; }
+
+    .tag-dim { color: #94a3b8; }
+
+    /* Marquee */
+    .marquee { display: flex; overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent); }
+    .marquee-track { display: flex; gap: 56px; animation: slide 40s linear infinite; white-space: nowrap; }
+    @keyframes slide { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+
+    /* Grid background for sections */
+    .dot-grid { background-image: radial-gradient(rgba(148,163,184,0.12) 1px, transparent 1px); background-size: 18px 18px; }
+
+    /* SweetAlert2 custom dark */
+    .swal2-popup.swal-dark { background: #0d1423 !important; color: #e5e7eb !important; border: 1px solid rgba(148,163,184,0.18); border-radius: 16px; }
+    .swal-dark .swal2-title { color: #f8fafc !important; font-family: 'Space Grotesk', Inter, sans-serif !important; }
+    .swal-dark .swal2-html-container { color: #cbd5e1 !important; }
+    .swal-dark .swal2-confirm { background: linear-gradient(135deg,#0ea5e9,#0369a1) !important; box-shadow: none !important; border-radius: 10px !important; }
+    .swal-dark .swal2-cancel { background: rgba(148,163,184,0.1) !important; color: #e5e7eb !important; border-radius: 10px !important; }
+
+    details > summary { list-style: none; cursor: pointer; }
+    details > summary::-webkit-details-marker { display: none; }
+    details[open] .chev { transform: rotate(90deg); }
+    .chev { transition: transform .2s ease; }
+
+    .ring-sapphire { box-shadow: 0 0 0 1px rgba(56,189,248,0.35), 0 20px 60px -24px rgba(14,165,233,0.35); }
+
+    @media (max-width: 768px) {
+      .font-display { letter-spacing: -0.015em; }
+    }
+  </style>
+</head>
+
+<body class="selection:bg-sapphire-500/40 selection:text-white">
+
+<!-- ============ TOP UTILITY BAR ============ -->
+<div class="hidden md:block border-b border-white/5 bg-ink-950/80 backdrop-blur text-[12px] text-frost-300">
+  <div class="max-w-7xl mx-auto px-6 h-9 flex items-center justify-between">
+    <div class="flex items-center gap-5">
+      <span class="inline-flex items-center gap-2"><span class="status-dot"></span><span>All systems operational</span></span>
+      <span class="text-frost-500">|</span>
+      <span class="inline-flex items-center gap-2"><i class="fa-solid fa-earth-asia text-sapphire-400"></i> Offline-first runtime, v1.0-RC2</span>
+      <span class="text-frost-500">|</span>
+      <span class="inline-flex items-center gap-2"><i class="fa-regular fa-calendar text-frost-300"></i> CATCON window closes <span class="text-frost-100">24 Apr 2026</span></span>
+    </div>
+    <div class="flex items-center gap-4">
+      <a href="#docs" class="hover:text-white inline-flex items-center gap-1.5"><i class="fa-regular fa-file-lines"></i> Docs</a>
+      <a href="#contact" class="hover:text-white inline-flex items-center gap-1.5"><i class="fa-regular fa-envelope"></i> Contact</a>
+      <span class="text-frost-500">|</span>
+      <span class="inline-flex items-center gap-1.5"><i class="fa-brands fa-creative-commons"></i> Apache-2.0 (planned)</span>
+    </div>
+  </div>
+</div>
+
+<!-- ============ NAVBAR ============ -->
+<header class="sticky top-0 z-40 border-b border-white/5 bg-ink-950/70 backdrop-blur-xl">
+  <div class="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
+    <a href="#top" class="flex items-center gap-3 group">
+      <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-sapphire-500 to-sapphire-700 flex items-center justify-center ring-1 ring-white/10">
+        <i class="fa-solid fa-wave-square text-white text-[14px]"></i>
+      </div>
+      <div class="leading-tight">
+        <div class="font-display text-[15px] text-white font-semibold tracking-tight">LessonCrafter</div>
+        <div class="text-[10px] uppercase tracking-[0.2em] text-frost-400">Motion Lesson Engine</div>
+      </div>
+    </a>
+    <nav class="hidden lg:flex items-center gap-7 text-[13.5px] text-frost-200">
+      <a href="#showcase" class="hover:text-white transition">Showcase</a>
+      <a href="#functions" class="hover:text-white transition">Functions</a>
+      <a href="#analytics" class="hover:text-white transition">Analytics</a>
+      <a href="#requirements" class="hover:text-white transition">Requirements</a>
+      <a href="#isprs" class="hover:text-white transition">ISPRS Alignment</a>
+      <a href="#docs" class="hover:text-white transition">Docs</a>
+    </nav>
+    <div class="flex items-center gap-3">
+      <button onclick="openShortcutPalette()" class="hidden md:inline-flex items-center gap-2 text-[12px] text-frost-300 px-3 h-9 rounded-lg btn-ghost">
+        <i class="fa-solid fa-magnifying-glass"></i><span>Search</span><span class="kbd">Ctrl</span><span class="kbd">K</span>
+      </button>
+      <a href="#showcase" class="btn-primary inline-flex items-center gap-2 h-9 px-4 rounded-lg text-[13px] font-medium text-white">
+        <i class="fa-solid fa-play"></i> View Showcase
+      </a>
+    </div>
+  </div>
+</header>
+
+<!-- ============ HERO ============ -->
+<section id="top" class="hero-bg relative overflow-hidden">
+  <div class="max-w-7xl mx-auto px-6 pt-20 pb-24 lg:pt-28 lg:pb-36 relative">
+    <div class="grid lg:grid-cols-12 gap-12 items-center">
+      <div class="lg:col-span-7" data-aos="fade-up">
+        <div class="inline-flex items-center gap-2 chip chip-sapphire mb-6">
+          <i class="fa-solid fa-satellite-dish"></i>
+          <span>CATCON · ISPRS initial evaluation · 24 Apr 2026</span>
+        </div>
+        <h1 class="font-display text-5xl md:text-6xl lg:text-7xl font-semibold leading-[1.02] tracking-tight">
+          <span class="text-gradient-cool">Motion-graphic lessons,</span><br />
+          <span class="text-white">built for the world&rsquo;s</span>
+          <span class="text-gradient-warm">classrooms.</span>
+        </h1>
+        <p class="mt-7 text-[17px] md:text-[18px] leading-relaxed text-frost-200 max-w-2xl">
+          LessonCrafter ingests prompts, PPTX, PDF, Markdown, LaTeX and lecture transcripts, and emits
+          synchronized, narrated, domain-aware video lessons &mdash; engineered for geoinformatics, remote
+          sensing, photogrammetry and the broader ISPRS educational mission. Offline-first, GPU-optional,
+          and auditable end-to-end.
+        </p>
+        <div class="mt-9 flex flex-wrap items-center gap-3">
+          <a href="#showcase" class="btn-primary inline-flex items-center gap-2 h-11 px-5 rounded-lg text-[14px] font-medium text-white">
+            <i class="fa-solid fa-film"></i> Explore lesson showcase
+          </a>
+          <a href="#functions" class="btn-ghost inline-flex items-center gap-2 h-11 px-5 rounded-lg text-[14px] text-frost-100">
+            <i class="fa-regular fa-circle-play"></i> See core functions
+          </a>
+          <button onclick="openArchitectureDialog()" class="btn-ghost inline-flex items-center gap-2 h-11 px-5 rounded-lg text-[14px] text-frost-100">
+            <i class="fa-solid fa-diagram-project"></i> Architecture overview
+          </button>
+        </div>
+
+        <div class="mt-12 grid grid-cols-2 md:grid-cols-4 gap-4">
+          <div class="glass rounded-xl p-4">
+            <div class="text-[11px] uppercase tracking-[0.16em] text-frost-400">Domain lessons shipped</div>
+            <div class="font-display font-mono-num text-3xl text-white mt-2">04</div>
+            <div class="text-[12px] text-sapphire-400 mt-1"><i class="fa-solid fa-arrow-trend-up"></i> Multi-format pipeline</div>
+          </div>
+          <div class="glass rounded-xl p-4">
+            <div class="text-[11px] uppercase tracking-[0.16em] text-frost-400">Languages targeted</div>
+            <div class="font-display font-mono-num text-3xl text-white mt-2">54+</div>
+            <div class="text-[12px] text-amber2-400 mt-1"><i class="fa-solid fa-globe"></i> IN / SEA / AF / LATAM focus</div>
+          </div>
+          <div class="glass rounded-xl p-4">
+            <div class="text-[11px] uppercase tracking-[0.16em] text-frost-400">CPU-only mode</div>
+            <div class="font-display font-mono-num text-3xl text-white mt-2">Yes</div>
+            <div class="text-[12px] text-emerald2-400 mt-1"><i class="fa-solid fa-plug-circle-check"></i> 8&thinsp;GB RAM floor</div>
+          </div>
+          <div class="glass rounded-xl p-4">
+            <div class="text-[11px] uppercase tracking-[0.16em] text-frost-400">Network after setup</div>
+            <div class="font-display font-mono-num text-3xl text-white mt-2">0 kbps</div>
+            <div class="text-[12px] text-emerald2-400 mt-1"><i class="fa-solid fa-shield-halved"></i> Fully offline</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="lg:col-span-5" data-aos="fade-left">
+        <div class="relative">
+          <div class="absolute -inset-2 bg-gradient-to-br from-sapphire-500/30 via-transparent to-amber2-500/20 rounded-[28px] blur-xl"></div>
+          <div class="relative glass-strong rounded-2xl p-5">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-rose-500/80"></span>
+                <span class="w-2.5 h-2.5 rounded-full bg-amber2-400"></span>
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald2-500"></span>
+              </div>
+              <div class="text-[11px] text-frost-400 font-mono-num">pipeline · render-002 · v1.0-RC2</div>
+            </div>
+            <div class="mt-4 border border-white/10 rounded-xl overflow-hidden bg-black/40">
+              <video controls preload="metadata" class="aspect-video">
+                <source src="gis_stack_explainer.mp4" type="video/mp4" />
+              </video>
+            </div>
+            <div class="mt-4 grid grid-cols-3 gap-3 text-[12px]">
+              <div class="rounded-lg border border-white/10 p-3">
+                <div class="text-frost-400 uppercase tracking-wider text-[10px]">Topic</div>
+                <div class="text-frost-100 mt-1">GIS Stack</div>
+              </div>
+              <div class="rounded-lg border border-white/10 p-3">
+                <div class="text-frost-400 uppercase tracking-wider text-[10px]">Source</div>
+                <div class="text-frost-100 mt-1">PPTX + Prompt</div>
+              </div>
+              <div class="rounded-lg border border-white/10 p-3">
+                <div class="text-frost-400 uppercase tracking-wider text-[10px]">Render</div>
+                <div class="text-frost-100 mt-1">CPU · 1080p</div>
+              </div>
+            </div>
+            <div class="mt-4 flex items-center justify-between text-[12px] text-frost-300">
+              <span class="inline-flex items-center gap-2"><i class="fa-solid fa-signal text-emerald2-400"></i> Deterministic render</span>
+              <span class="inline-flex items-center gap-2"><i class="fa-regular fa-clock"></i> 12&thinsp;min lesson</span>
+              <span class="inline-flex items-center gap-2"><i class="fa-solid fa-closed-captioning"></i> Captions on</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Logo marquee placeholder (institution-style labels) -->
+  <div class="border-y border-white/5 py-6">
+    <div class="max-w-7xl mx-auto px-6">
+      <div class="text-[10px] uppercase tracking-[0.25em] text-frost-400 mb-4 flex items-center gap-3">
+        <span class="h-px w-8 bg-frost-500/40"></span>
+        Designed against the pedagogical realities of
+      </div>
+      <div class="marquee">
+        <div class="marquee-track text-frost-300 text-[13px]">
+          <span><i class="fa-solid fa-building-columns mr-2 text-sapphire-400"></i>ISPRS capacity-building initiatives</span>
+          <span><i class="fa-solid fa-graduation-cap mr-2 text-sapphire-400"></i>Open university networks</span>
+          <span><i class="fa-solid fa-tower-broadcast mr-2 text-sapphire-400"></i>Bandwidth-constrained LMS deployments</span>
+          <span><i class="fa-solid fa-earth-africa mr-2 text-sapphire-400"></i>African regional training centers</span>
+          <span><i class="fa-solid fa-earth-asia mr-2 text-sapphire-400"></i>South &amp; Southeast Asian universities</span>
+          <span><i class="fa-solid fa-earth-americas mr-2 text-sapphire-400"></i>Latin American geospatial cohorts</span>
+          <span><i class="fa-solid fa-people-group mr-2 text-sapphire-400"></i>Community colleges &amp; technical institutes</span>
+          <span><i class="fa-solid fa-satellite mr-2 text-sapphire-400"></i>Remote sensing training consortia</span>
+          <!-- duplicated for seamless loop -->
+          <span><i class="fa-solid fa-building-columns mr-2 text-sapphire-400"></i>ISPRS capacity-building initiatives</span>
+          <span><i class="fa-solid fa-graduation-cap mr-2 text-sapphire-400"></i>Open university networks</span>
+          <span><i class="fa-solid fa-tower-broadcast mr-2 text-sapphire-400"></i>Bandwidth-constrained LMS deployments</span>
+          <span><i class="fa-solid fa-earth-africa mr-2 text-sapphire-400"></i>African regional training centers</span>
+          <span><i class="fa-solid fa-earth-asia mr-2 text-sapphire-400"></i>South &amp; Southeast Asian universities</span>
+          <span><i class="fa-solid fa-earth-americas mr-2 text-sapphire-400"></i>Latin American geospatial cohorts</span>
+          <span><i class="fa-solid fa-people-group mr-2 text-sapphire-400"></i>Community colleges &amp; technical institutes</span>
+          <span><i class="fa-solid fa-satellite mr-2 text-sapphire-400"></i>Remote sensing training consortia</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ SHOWCASE ============ -->
+<section id="showcase" class="relative py-24">
+  <div class="max-w-7xl mx-auto px-6">
+    <div class="flex flex-col md:flex-row md:items-end md:justify-between gap-6 mb-12" data-aos="fade-up">
+      <div>
+        <div class="chip chip-sapphire"><i class="fa-solid fa-clapperboard"></i> Lesson Showcase · 04 domains</div>
+        <h2 class="font-display text-4xl md:text-5xl text-white mt-4 tracking-tight">
+          Four rendered lessons. <span class="text-gradient-cool">One pipeline.</span>
+        </h2>
+        <p class="text-frost-300 mt-4 max-w-3xl text-[15.5px] leading-relaxed">
+          Each card below was produced end-to-end by LessonCrafter from the attached PPTX and authored prompts.
+          Playback is local; the source decks are downloadable for review by CATCON evaluators.
+        </p>
+      </div>
+      <div class="flex flex-wrap gap-2 text-[12px]">
+        <span class="chip"><i class="fa-solid fa-file-video"></i> H.264 MP4</span>
+        <span class="chip"><i class="fa-regular fa-closed-captioning"></i> WebVTT captions</span>
+        <span class="chip"><i class="fa-solid fa-file-powerpoint"></i> Source PPTX</span>
+        <span class="chip"><i class="fa-solid fa-circle-nodes"></i> Determinstic render graph</span>
+      </div>
+    </div>
+
+    <div class="grid lg:grid-cols-2 gap-7">
+
+      <!-- CARD 1: CNN Object Detection -->
+      <article class="glass card-hover rounded-2xl p-5" data-aos="fade-up">
+        <div class="flex items-center justify-between mb-4">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-lg bg-sapphire-500/10 border border-sapphire-500/30 flex items-center justify-center">
+              <i class="fa-solid fa-object-group text-sapphire-400"></i>
+            </div>
+            <div>
+              <div class="font-display text-white text-lg leading-tight">CNN Object Detection</div>
+              <div class="text-[12px] text-frost-400">Computer Vision · Deep Learning</div>
+            </div>
+          </div>
+          <span class="chip chip-sapphire">Lesson 01</span>
+        </div>
+        <div class="rounded-xl overflow-hidden border border-white/10 bg-black">
+          <video controls preload="metadata" class="aspect-video">
+            <source src="cnn_object_detection.mp4" type="video/mp4" />
+            Your browser does not support HTML5 video.
+          </video>
+        </div>
+        <div class="mt-4 flex flex-wrap gap-2">
+          <span class="chip"><i class="fa-solid fa-layer-group"></i> Feature maps</span>
+          <span class="chip"><i class="fa-solid fa-crosshairs"></i> Anchors &amp; NMS</span>
+          <span class="chip"><i class="fa-solid fa-diagram-project"></i> Backbone → Head</span>
+        </div>
+        <div class="hairline my-4"></div>
+        <div class="flex items-center justify-between">
+          <div class="text-[12px] text-frost-400 font-mono-num">
+            <i class="fa-regular fa-file-video"></i> cnn_object_detection.mp4 · 4.5&thinsp;MB
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="openDeckPreview('cnn')" class="btn-ghost inline-flex items-center gap-2 h-9 px-3 rounded-lg text-[12.5px] text-frost-100">
+              <i class="fa-regular fa-eye"></i> Preview deck
+            </button>
+            <a download href="cnn_object_detection.pptx" class="btn-primary inline-flex items-center gap-2 h-9 px-3 rounded-lg text-[12.5px] text-white">
+              <i class="fa-solid fa-download"></i> PPTX
+            </a>
+          </div>
+        </div>
+      </article>
+
+      <!-- CARD 2: Diffusion Models Explainer -->
+      <article class="glass card-hover rounded-2xl p-5" data-aos="fade-up" data-aos-delay="80">
+        <div class="flex items-center justify-between mb-4">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-lg bg-cyan2-400/10 border border-cyan2-400/30 flex items-center justify-center">
+              <i class="fa-solid fa-wave-square text-cyan2-400"></i>
+            </div>
+            <div>
+              <div class="font-display text-white text-lg leading-tight">Diffusion Models, Explained</div>
+              <div class="text-[12px] text-frost-400">Generative AI · Probabilistic Modeling</div>
+            </div>
+          </div>
+          <span class="chip chip-cyan">Lesson 02</span>
+        </div>
+        <div class="rounded-xl overflow-hidden border border-white/10 bg-black">
+          <video controls preload="metadata" class="aspect-video">
+            <source src="diffusion_models_explainer.mp4" type="video/mp4" />
+          </video>
+        </div>
+        <div class="mt-4 flex flex-wrap gap-2">
+          <span class="chip"><i class="fa-solid fa-square-root-variable"></i> Forward / reverse SDE</span>
+          <span class="chip"><i class="fa-solid fa-shuffle"></i> Score matching</span>
+          <span class="chip"><i class="fa-solid fa-brush"></i> Sampling trajectory</span>
+        </div>
+        <div class="hairline my-4"></div>
+        <div class="flex items-center justify-between">
+          <div class="text-[12px] text-frost-400 font-mono-num">
+            <i class="fa-regular fa-file-video"></i> diffusion_models_explainer.mp4 · 5.1&thinsp;MB
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="openDeckPreview('diffusion')" class="btn-ghost inline-flex items-center gap-2 h-9 px-3 rounded-lg text-[12.5px] text-frost-100">
+              <i class="fa-regular fa-eye"></i> Preview deck
+            </button>
+            <a download href="diffusion_models_explainer.pptx" class="btn-primary inline-flex items-center gap-2 h-9 px-3 rounded-lg text-[12.5px] text-white">
+              <i class="fa-solid fa-download"></i> PPTX
+            </a>
+          </div>
+        </div>
+      </article>
+
+      <!-- CARD 3: GIS Stack Explainer -->
+      <article class="glass card-hover rounded-2xl p-5 ring-sapphire" data-aos="fade-up">
+        <div class="flex items-center justify-between mb-4">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-lg bg-amber2-400/10 border border-amber2-400/30 flex items-center justify-center">
+              <i class="fa-solid fa-map-location-dot text-amber2-400"></i>
+            </div>
+            <div>
+              <div class="font-display text-white text-lg leading-tight">The GIS Stack</div>
+              <div class="text-[12px] text-frost-400">Geoinformatics · ISPRS core</div>
+            </div>
+          </div>
+          <span class="chip chip-amber">Flagship · Lesson 03</span>
+        </div>
+        <div class="rounded-xl overflow-hidden border border-white/10 bg-black">
+          <video controls preload="metadata" class="aspect-video">
+            <source src="gis_stack_explainer.mp4" type="video/mp4" />
+          </video>
+        </div>
+        <div class="mt-4 flex flex-wrap gap-2">
+          <span class="chip"><i class="fa-solid fa-layer-group"></i> Raster &amp; vector</span>
+          <span class="chip"><i class="fa-solid fa-compass"></i> Projections</span>
+          <span class="chip"><i class="fa-solid fa-satellite-dish"></i> Sensor footprints</span>
+          <span class="chip"><i class="fa-solid fa-chart-area"></i> Spectral signatures</span>
+        </div>
+        <div class="hairline my-4"></div>
+        <div class="flex items-center justify-between">
+          <div class="text-[12px] text-frost-400 font-mono-num">
+            <i class="fa-regular fa-file-video"></i> gis_stack_explainer.mp4 · 6.4&thinsp;MB
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="openDeckPreview('gis')" class="btn-ghost inline-flex items-center gap-2 h-9 px-3 rounded-lg text-[12.5px] text-frost-100">
+              <i class="fa-regular fa-eye"></i> Preview deck
+            </button>
+            <a download href="gis_stack_explainer.pptx" class="btn-primary inline-flex items-center gap-2 h-9 px-3 rounded-lg text-[12.5px] text-white">
+              <i class="fa-solid fa-download"></i> PPTX
+            </a>
+          </div>
+        </div>
+      </article>
+
+      <!-- CARD 4: Transformers Explained -->
+      <article class="glass card-hover rounded-2xl p-5" data-aos="fade-up" data-aos-delay="80">
+        <div class="flex items-center justify-between mb-4">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-lg bg-emerald2-500/10 border border-emerald2-500/30 flex items-center justify-center">
+              <i class="fa-solid fa-circle-nodes text-emerald2-400"></i>
+            </div>
+            <div>
+              <div class="font-display text-white text-lg leading-tight">Transformers, End-to-End</div>
+              <div class="text-[12px] text-frost-400">NLP Foundations · Attention</div>
+            </div>
+          </div>
+          <span class="chip chip-emerald">Lesson 04</span>
+        </div>
+        <div class="rounded-xl overflow-hidden border border-white/10 bg-black">
+          <video controls preload="metadata" class="aspect-video">
+            <source src="transformers_explained.mp4" type="video/mp4" />
+          </video>
+        </div>
+        <div class="mt-4 flex flex-wrap gap-2">
+          <span class="chip"><i class="fa-solid fa-bezier-curve"></i> Self-attention</span>
+          <span class="chip"><i class="fa-solid fa-tower-cell"></i> Positional encoding</span>
+          <span class="chip"><i class="fa-solid fa-sitemap"></i> Encoder / decoder</span>
+        </div>
+        <div class="hairline my-4"></div>
+        <div class="flex items-center justify-between">
+          <div class="text-[12px] text-frost-400 font-mono-num">
+            <i class="fa-regular fa-file-video"></i> transformers_explained.mp4 · 6.0&thinsp;MB
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="openDeckPreview('transformers')" class="btn-ghost inline-flex items-center gap-2 h-9 px-3 rounded-lg text-[12.5px] text-frost-100">
+              <i class="fa-regular fa-eye"></i> Preview deck
+            </button>
+            <a download href="transformers_explained.pptx" class="btn-primary inline-flex items-center gap-2 h-9 px-3 rounded-lg text-[12.5px] text-white">
+              <i class="fa-solid fa-download"></i> PPTX
+            </a>
+          </div>
+        </div>
+      </article>
+
+    </div>
+  </div>
+</section>
+
+<!-- ============ CORE FUNCTIONS ============ -->
+<section id="functions" class="relative py-24 border-t border-white/5">
+  <div class="max-w-7xl mx-auto px-6">
+    <div class="max-w-3xl mb-14" data-aos="fade-up">
+      <div class="chip chip-sapphire"><i class="fa-solid fa-cubes"></i> Core Functions</div>
+      <h2 class="font-display text-4xl md:text-5xl text-white mt-4 tracking-tight">
+        Seven layers, <span class="text-gradient-cool">one deterministic pipeline.</span>
+      </h2>
+      <p class="text-frost-300 mt-4 text-[15.5px] leading-relaxed">
+        Every function below is addressable in isolation, scriptable in batch, and traceable through the
+        render graph. Same source &rarr; short explainer, full lecture, or condensed recap.
+      </p>
+    </div>
+
+    <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
+      <!-- F1 Ingestion -->
+      <div class="glass card-hover rounded-2xl p-6" data-aos="fade-up">
+        <div class="flex items-center justify-between mb-5">
+          <div class="w-11 h-11 rounded-lg bg-sapphire-500/10 border border-sapphire-500/30 flex items-center justify-center">
+            <i class="fa-solid fa-file-import text-sapphire-400 text-lg"></i>
+          </div>
+          <span class="text-[11px] text-frost-400 font-mono-num">fn/01</span>
+        </div>
+        <h3 class="font-display text-white text-xl">Multi-format ingestion</h3>
+        <p class="text-frost-300 text-[14px] mt-2 leading-relaxed">
+          Natural-language prompts, PPTX, PDF, Markdown, LaTeX, and lecture transcripts land in a single
+          normalized intermediate representation.
+        </p>
+        <div class="mt-4 flex flex-wrap gap-1.5">
+          <span class="chip">Prompt</span><span class="chip">PPTX</span><span class="chip">PDF</span>
+          <span class="chip">MD</span><span class="chip">LaTeX</span><span class="chip">Transcripts</span>
+        </div>
+      </div>
+
+      <!-- F2 Lesson Planning -->
+      <div class="glass card-hover rounded-2xl p-6" data-aos="fade-up" data-aos-delay="60">
+        <div class="flex items-center justify-between mb-5">
+          <div class="w-11 h-11 rounded-lg bg-cyan2-400/10 border border-cyan2-400/30 flex items-center justify-center">
+            <i class="fa-solid fa-list-check text-cyan2-400 text-lg"></i>
+          </div>
+          <span class="text-[11px] text-frost-400 font-mono-num">fn/02</span>
+        </div>
+        <h3 class="font-display text-white text-xl">Structured lesson planning</h3>
+        <p class="text-frost-300 text-[14px] mt-2 leading-relaxed">
+          A timed plan with visual beats, narrative arc, and explicit learning objectives is generated
+          <em>before</em> any rendering begins &mdash; reviewable and editable.
+        </p>
+        <div class="mt-4 flex flex-wrap gap-1.5">
+          <span class="chip">Beats</span><span class="chip">Objectives</span><span class="chip">Arc</span>
+        </div>
+      </div>
+
+      <!-- F3 Domain Motion -->
+      <div class="glass card-hover rounded-2xl p-6" data-aos="fade-up" data-aos-delay="120">
+        <div class="flex items-center justify-between mb-5">
+          <div class="w-11 h-11 rounded-lg bg-amber2-400/10 border border-amber2-400/30 flex items-center justify-center">
+            <i class="fa-solid fa-earth-asia text-amber2-400 text-lg"></i>
+          </div>
+          <span class="text-[11px] text-frost-400 font-mono-num">fn/03</span>
+        </div>
+        <h3 class="font-display text-white text-xl">Domain-aware motion graphics</h3>
+        <p class="text-frost-300 text-[14px] mt-2 leading-relaxed">
+          Animated diagrams, equation walkthroughs, map visualizations, orbital geometry, sensor footprints,
+          projection distortions, raster/vector operations, spectral signatures.
+        </p>
+        <div class="mt-4 flex flex-wrap gap-1.5">
+          <span class="chip">Equations</span><span class="chip">Maps</span><span class="chip">Orbits</span>
+          <span class="chip">Raster/Vector</span>
+        </div>
+      </div>
+
+      <!-- F4 Narration -->
+      <div class="glass card-hover rounded-2xl p-6" data-aos="fade-up">
+        <div class="flex items-center justify-between mb-5">
+          <div class="w-11 h-11 rounded-lg bg-emerald2-500/10 border border-emerald2-500/30 flex items-center justify-center">
+            <i class="fa-solid fa-microphone-lines text-emerald2-400 text-lg"></i>
+          </div>
+          <span class="text-[11px] text-frost-400 font-mono-num">fn/04</span>
+        </div>
+        <h3 class="font-display text-white text-xl">Narration synthesis</h3>
+        <p class="text-frost-300 text-[14px] mt-2 leading-relaxed">
+          Adjustable pacing, multilingual coverage, and explicit design attention to Indian, Southeast Asian,
+          African, and Latin American regional languages.
+        </p>
+        <div class="mt-4 flex flex-wrap gap-1.5">
+          <span class="chip">Pacing</span><span class="chip">54+ langs</span><span class="chip">Regional phonetics</span>
+        </div>
+      </div>
+
+      <!-- F5 Composition -->
+      <div class="glass card-hover rounded-2xl p-6" data-aos="fade-up" data-aos-delay="60">
+        <div class="flex items-center justify-between mb-5">
+          <div class="w-11 h-11 rounded-lg bg-sapphire-500/10 border border-sapphire-500/30 flex items-center justify-center">
+            <i class="fa-solid fa-closed-captioning text-sapphire-400 text-lg"></i>
+          </div>
+          <span class="text-[11px] text-frost-400 font-mono-num">fn/05</span>
+        </div>
+        <h3 class="font-display text-white text-xl">Composition &amp; timing</h3>
+        <p class="text-frost-300 text-[14px] mt-2 leading-relaxed">
+          Synchronized subtitles, chapter markers, and section titling aligned frame-accurate to the narrated
+          timeline.
+        </p>
+        <div class="mt-4 flex flex-wrap gap-1.5">
+          <span class="chip">WebVTT</span><span class="chip">Chapters</span><span class="chip">Titles</span>
+        </div>
+      </div>
+
+      <!-- F6 Export -->
+      <div class="glass card-hover rounded-2xl p-6" data-aos="fade-up" data-aos-delay="120">
+        <div class="flex items-center justify-between mb-5">
+          <div class="w-11 h-11 rounded-lg bg-cyan2-400/10 border border-cyan2-400/30 flex items-center justify-center">
+            <i class="fa-solid fa-file-export text-cyan2-400 text-lg"></i>
+          </div>
+          <span class="text-[11px] text-frost-400 font-mono-num">fn/06</span>
+        </div>
+        <h3 class="font-display text-white text-xl">Export targets</h3>
+        <p class="text-frost-300 text-[14px] mt-2 leading-relaxed">
+          Standard video formats suited for YouTube, institutional LMS platforms, and offline classroom
+          distribution on USB / local network.
+        </p>
+        <div class="mt-4 flex flex-wrap gap-1.5">
+          <span class="chip">YouTube</span><span class="chip">LMS</span><span class="chip">Offline USB</span>
+        </div>
+      </div>
+
+      <!-- F7 Batch -->
+      <div class="glass card-hover rounded-2xl p-6 lg:col-span-3" data-aos="fade-up">
+        <div class="flex items-center justify-between mb-5">
+          <div class="flex items-center gap-4">
+            <div class="w-11 h-11 rounded-lg bg-amber2-400/10 border border-amber2-400/30 flex items-center justify-center">
+              <i class="fa-solid fa-arrows-split-up-and-left text-amber2-400 text-lg"></i>
+            </div>
+            <div>
+              <h3 class="font-display text-white text-xl">Batch mode &mdash; three outputs, one invocation</h3>
+              <div class="text-[12px] text-frost-400 mt-1">Same intermediate representation, different renderer profiles.</div>
+            </div>
+          </div>
+          <span class="text-[11px] text-frost-400 font-mono-num">fn/07</span>
+        </div>
+        <div class="grid md:grid-cols-3 gap-4 mt-4">
+          <div class="rounded-xl border border-white/10 p-4 bg-white/[0.02]">
+            <div class="flex items-center gap-2 text-sapphire-400"><i class="fa-solid fa-bolt"></i><span class="uppercase tracking-[0.14em] text-[11px]">Short explainer</span></div>
+            <div class="font-display text-white text-2xl mt-1">2&ndash;4&thinsp;min</div>
+            <div class="text-[12.5px] text-frost-300 mt-2">For social distribution, teaser loops, and in-class anchors.</div>
+          </div>
+          <div class="rounded-xl border border-white/10 p-4 bg-white/[0.02]">
+            <div class="flex items-center gap-2 text-amber2-400"><i class="fa-solid fa-chalkboard-user"></i><span class="uppercase tracking-[0.14em] text-[11px]">Full lecture</span></div>
+            <div class="font-display text-white text-2xl mt-1">18&ndash;55&thinsp;min</div>
+            <div class="text-[12.5px] text-frost-300 mt-2">Production-ready long form, complete with chapters and objective recaps.</div>
+          </div>
+          <div class="rounded-xl border border-white/10 p-4 bg-white/[0.02]">
+            <div class="flex items-center gap-2 text-emerald2-400"><i class="fa-solid fa-repeat"></i><span class="uppercase tracking-[0.14em] text-[11px]">Recap</span></div>
+            <div class="font-display text-white text-2xl mt-1">5&ndash;8&thinsp;min</div>
+            <div class="text-[12.5px] text-frost-300 mt-2">Exam-oriented condensed review over the learning objectives.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ ANALYTICS DASHBOARD ============ -->
+<section id="analytics" class="relative py-24 border-t border-white/5 dot-grid">
+  <div class="max-w-7xl mx-auto px-6">
+    <div class="flex items-end justify-between mb-12 flex-wrap gap-6" data-aos="fade-up">
+      <div>
+        <div class="chip chip-sapphire"><i class="fa-solid fa-chart-column"></i> Pipeline Analytics</div>
+        <h2 class="font-display text-4xl md:text-5xl text-white mt-4 tracking-tight">
+          Coverage, <span class="text-gradient-cool">performance,</span> and linguistic <span class="text-gradient-warm">reach.</span>
+        </h2>
+        <p class="text-frost-300 mt-4 text-[15.5px] leading-relaxed max-w-3xl">
+          Instrumentation snapshot of the LessonCrafter engine. Charts are generated locally &mdash; no data
+          leaves the evaluator&rsquo;s machine.
+        </p>
+      </div>
+      <div class="flex items-center gap-2">
+        <span class="chip"><i class="fa-regular fa-clock"></i> Snapshot · 24 Apr 2026</span>
+        <span class="chip chip-emerald"><span class="status-dot"></span> Live local telemetry</span>
+      </div>
+    </div>
+
+    <!-- KPI STRIP -->
+    <div class="grid md:grid-cols-4 gap-4 mb-10">
+      <div class="glass rounded-2xl p-5" data-aos="fade-up">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] uppercase tracking-[0.2em] text-frost-400">Render success</span>
+          <i class="fa-solid fa-circle-check text-emerald2-400"></i>
+        </div>
+        <div class="font-display text-4xl font-mono-num text-white mt-3">99.6<span class="text-frost-400 text-xl">%</span></div>
+        <div class="text-[12px] text-emerald2-400 mt-1 inline-flex items-center gap-1.5"><i class="fa-solid fa-arrow-up"></i> +2.1 pts vs RC1</div>
+      </div>
+      <div class="glass rounded-2xl p-5" data-aos="fade-up" data-aos-delay="60">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] uppercase tracking-[0.2em] text-frost-400">Mean CPU render (1080p)</span>
+          <i class="fa-solid fa-microchip text-sapphire-400"></i>
+        </div>
+        <div class="font-display text-4xl font-mono-num text-white mt-3">42<span class="text-frost-400 text-xl">&thinsp;min</span></div>
+        <div class="text-[12px] text-sapphire-400 mt-1 inline-flex items-center gap-1.5"><i class="fa-solid fa-arrow-down"></i> &minus;18&thinsp;min with CUDA</div>
+      </div>
+      <div class="glass rounded-2xl p-5" data-aos="fade-up" data-aos-delay="120">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] uppercase tracking-[0.2em] text-frost-400">Languages shipped</span>
+          <i class="fa-solid fa-globe text-amber2-400"></i>
+        </div>
+        <div class="font-display text-4xl font-mono-num text-white mt-3">54</div>
+        <div class="text-[12px] text-amber2-400 mt-1 inline-flex items-center gap-1.5"><i class="fa-solid fa-plus"></i> 12 targeted for v1.1</div>
+      </div>
+      <div class="glass rounded-2xl p-5" data-aos="fade-up" data-aos-delay="180">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] uppercase tracking-[0.2em] text-frost-400">Model cache (on disk)</span>
+          <i class="fa-solid fa-hard-drive text-cyan2-400"></i>
+        </div>
+        <div class="font-display text-4xl font-mono-num text-white mt-3">3.8<span class="text-frost-400 text-xl">&thinsp;GB</span></div>
+        <div class="text-[12px] text-cyan2-400 mt-1 inline-flex items-center gap-1.5"><i class="fa-solid fa-shield-halved"></i> Offline after setup</div>
+      </div>
+    </div>
+
+    <!-- CHART GRID -->
+    <div class="grid lg:grid-cols-12 gap-5">
+
+      <!-- Bar chart: domain coverage -->
+      <div class="glass rounded-2xl p-6 lg:col-span-7" data-aos="fade-up">
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <div class="text-[11px] uppercase tracking-[0.2em] text-frost-400">Figure 01</div>
+            <h3 class="font-display text-white text-xl mt-1">Domain coverage depth across the 4 showcased lessons</h3>
+          </div>
+          <span class="chip"><i class="fa-solid fa-chart-column"></i> Bar</span>
+        </div>
+        <canvas id="chartDomain" height="140"></canvas>
+      </div>
+
+      <!-- Radar: pipeline capabilities -->
+      <div class="glass rounded-2xl p-6 lg:col-span-5" data-aos="fade-up" data-aos-delay="60">
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <div class="text-[11px] uppercase tracking-[0.2em] text-frost-400">Figure 02</div>
+            <h3 class="font-display text-white text-xl mt-1">Capability profile of the pipeline</h3>
+          </div>
+          <span class="chip"><i class="fa-solid fa-chart-simple"></i> Radar</span>
+        </div>
+        <canvas id="chartRadar" height="190"></canvas>
+      </div>
+
+      <!-- Horizontal bar: languages by region -->
+      <div class="glass rounded-2xl p-6 lg:col-span-6" data-aos="fade-up">
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <div class="text-[11px] uppercase tracking-[0.2em] text-frost-400">Figure 03</div>
+            <h3 class="font-display text-white text-xl mt-1">Narration languages by region</h3>
+          </div>
+          <span class="chip"><i class="fa-solid fa-chart-bar"></i> Horizontal bar</span>
+        </div>
+        <canvas id="chartLanguages" height="170"></canvas>
+      </div>
+
+      <!-- Stacked bar: render profile output -->
+      <div class="glass rounded-2xl p-6 lg:col-span-6" data-aos="fade-up" data-aos-delay="60">
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <div class="text-[11px] uppercase tracking-[0.2em] text-frost-400">Figure 04</div>
+            <h3 class="font-display text-white text-xl mt-1">Batch output per lesson (minutes)</h3>
+          </div>
+          <span class="chip"><i class="fa-solid fa-layer-group"></i> Stacked bar</span>
+        </div>
+        <canvas id="chartBatch" height="170"></canvas>
+      </div>
+
+      <!-- Line: render speed -->
+      <div class="glass rounded-2xl p-6 lg:col-span-12" data-aos="fade-up">
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <div class="text-[11px] uppercase tracking-[0.2em] text-frost-400">Figure 05</div>
+            <h3 class="font-display text-white text-xl mt-1">Render throughput &mdash; CPU-only vs CUDA vs Metal</h3>
+          </div>
+          <span class="chip"><i class="fa-solid fa-chart-line"></i> Line</span>
+        </div>
+        <canvas id="chartThroughput" height="90"></canvas>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<!-- ============ SYSTEM REQUIREMENTS ============ -->
+<section id="requirements" class="relative py-24 border-t border-white/5">
+  <div class="max-w-7xl mx-auto px-6">
+    <div class="grid lg:grid-cols-12 gap-10">
+      <div class="lg:col-span-4" data-aos="fade-up">
+        <div class="chip chip-sapphire"><i class="fa-solid fa-server"></i> System Requirements</div>
+        <h2 class="font-display text-4xl md:text-5xl text-white mt-4 tracking-tight">
+          Engineered for <span class="text-gradient-cool">every lab.</span>
+        </h2>
+        <p class="text-frost-300 mt-4 text-[15.5px] leading-relaxed">
+          The floor is intentionally low: an 8&thinsp;GB laptop with no GPU can produce a full lesson.
+          A workstation with CUDA / Metal simply shortens the wall clock.
+        </p>
+        <div class="mt-6 grid grid-cols-2 gap-3">
+          <div class="rounded-xl border border-white/10 p-4 bg-white/[0.02]">
+            <div class="text-[11px] uppercase tracking-[0.2em] text-frost-400">Minimum</div>
+            <div class="font-display text-2xl text-white mt-2">8&thinsp;GB</div>
+            <div class="text-[12px] text-frost-400 mt-1">CPU-only build</div>
+          </div>
+          <div class="rounded-xl border border-sapphire-500/30 p-4 bg-sapphire-500/5">
+            <div class="text-[11px] uppercase tracking-[0.2em] text-sapphire-300">Recommended</div>
+            <div class="font-display text-2xl text-white mt-2">16&thinsp;GB</div>
+            <div class="text-[12px] text-sapphire-400 mt-1">Full-res render</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="lg:col-span-8 glass rounded-2xl overflow-hidden" data-aos="fade-up" data-aos-delay="80">
+        <div class="px-6 py-4 border-b border-white/5 flex items-center justify-between">
+          <div class="flex items-center gap-3">
+            <i class="fa-solid fa-clipboard-list text-sapphire-400"></i>
+            <div class="font-display text-white">Runtime compatibility matrix</div>
+          </div>
+          <span class="text-[11px] font-mono-num text-frost-400">spec/v1.0</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-[14px]">
+            <thead class="bg-white/[0.02] text-frost-300 text-[11px] uppercase tracking-[0.14em]">
+              <tr>
+                <th class="text-left font-medium px-6 py-3">Requirement</th>
+                <th class="text-left font-medium px-6 py-3">Supported</th>
+                <th class="text-left font-medium px-6 py-3">Notes</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-white/5">
+              <tr>
+                <td class="px-6 py-4 text-white font-medium"><i class="fa-brands fa-windows text-sapphire-400 mr-2"></i>Windows</td>
+                <td class="px-6 py-4 text-frost-200">10 &amp; 11 (x64)</td>
+                <td class="px-6 py-4 text-frost-400">MSVC-free install via prebuilt wheels.</td>
+              </tr>
+              <tr>
+                <td class="px-6 py-4 text-white font-medium"><i class="fa-brands fa-linux text-amber2-400 mr-2"></i>Linux</td>
+                <td class="px-6 py-4 text-frost-200">Ubuntu 20.04+, Debian, Fedora</td>
+                <td class="px-6 py-4 text-frost-400">Works inside containers; ARM64 tested.</td>
+              </tr>
+              <tr>
+                <td class="px-6 py-4 text-white font-medium"><i class="fa-brands fa-apple text-frost-100 mr-2"></i>macOS</td>
+                <td class="px-6 py-4 text-frost-200">12 Monterey +</td>
+                <td class="px-6 py-4 text-frost-400">Apple Silicon &amp; Intel; Metal auto-detected.</td>
+              </tr>
+              <tr>
+                <td class="px-6 py-4 text-white font-medium"><i class="fa-brands fa-python text-cyan2-400 mr-2"></i>Python runtime</td>
+                <td class="px-6 py-4 text-frost-200">3.10 &ndash; 3.12</td>
+                <td class="px-6 py-4 text-frost-400">Rust extensions shipped as prebuilt wheels &mdash; no compiler required.</td>
+              </tr>
+              <tr>
+                <td class="px-6 py-4 text-white font-medium"><i class="fa-solid fa-microchip text-sapphire-400 mr-2"></i>Acceleration</td>
+                <td class="px-6 py-4 text-frost-200">CUDA / Metal / CPU-only</td>
+                <td class="px-6 py-4 text-frost-400">CPU-only is a first-class mode; not a fallback.</td>
+              </tr>
+              <tr>
+                <td class="px-6 py-4 text-white font-medium"><i class="fa-solid fa-memory text-amber2-400 mr-2"></i>Memory</td>
+                <td class="px-6 py-4 text-frost-200">8&thinsp;GB minimum &middot; 16&thinsp;GB recommended</td>
+                <td class="px-6 py-4 text-frost-400">Streaming render for constrained hardware.</td>
+              </tr>
+              <tr>
+                <td class="px-6 py-4 text-white font-medium"><i class="fa-solid fa-wifi text-emerald2-400 mr-2"></i>Network</td>
+                <td class="px-6 py-4 text-frost-200">Only on first-time model fetch</td>
+                <td class="px-6 py-4 text-frost-400">Subsequent operation is fully offline &mdash; cached locally.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ ISPRS ALIGNMENT ============ -->
+<section id="isprs" class="relative py-24 border-t border-white/5">
+  <div class="max-w-7xl mx-auto px-6">
+    <div class="grid lg:grid-cols-12 gap-10 items-start">
+      <div class="lg:col-span-5" data-aos="fade-up">
+        <div class="chip chip-amber"><i class="fa-solid fa-satellite-dish"></i> ISPRS Alignment</div>
+        <h2 class="font-display text-4xl md:text-5xl text-white mt-4 tracking-tight">
+          Directly in service of the <span class="text-gradient-warm">capacity-building mission.</span>
+        </h2>
+        <p class="text-frost-300 mt-4 text-[15.5px] leading-relaxed">
+          LessonCrafter is engineered against the pedagogical realities of classrooms where ISPRS impact
+          matters most &mdash; bandwidth-constrained, hardware-diverse, and multilingual by default.
+        </p>
+        <div class="mt-6 p-5 rounded-2xl border border-white/10 bg-white/[0.02]">
+          <div class="flex items-center gap-3 mb-3">
+            <i class="fa-solid fa-user-tie text-sapphire-400"></i>
+            <div class="font-display text-white">Author context</div>
+          </div>
+          <p class="text-[13.5px] text-frost-300 leading-relaxed">
+            The lead author has taught and conducted research at the intersection of AI, computer vision, and
+            satellite intelligence, and has developed the system against the specific pedagogical realities of
+            classrooms in resource-constrained settings.
+          </p>
+        </div>
+      </div>
+
+      <div class="lg:col-span-7 grid md:grid-cols-2 gap-5">
+        <div class="glass card-hover rounded-2xl p-6" data-aos="fade-up">
+          <i class="fa-solid fa-code-branch text-sapphire-400 text-xl"></i>
+          <h3 class="font-display text-white text-xl mt-3">Open educational infrastructure</h3>
+          <p class="text-frost-300 text-[14px] mt-2 leading-relaxed">
+            Planned release under a permissive open-source license, with model weights hosted on a public
+            model hub &mdash; eliminating institutional bandwidth and storage barriers.
+          </p>
+        </div>
+        <div class="glass card-hover rounded-2xl p-6" data-aos="fade-up" data-aos-delay="60">
+          <i class="fa-solid fa-wifi-slash text-amber2-400 text-xl"></i>
+          <h3 class="font-display text-white text-xl mt-3">Offline-first by design</h3>
+          <p class="text-frost-300 text-[14px] mt-2 leading-relaxed">
+            After initial setup, the system runs without network dependency &mdash; a deliberate choice for
+            bandwidth-constrained contexts where ISPRS capacity-building is most needed.
+          </p>
+        </div>
+        <div class="glass card-hover rounded-2xl p-6" data-aos="fade-up">
+          <i class="fa-solid fa-earth-africa text-emerald2-400 text-xl"></i>
+          <h3 class="font-display text-white text-xl mt-3">Underserved regions first</h3>
+          <p class="text-frost-300 text-[14px] mt-2 leading-relaxed">
+            Language and phonetic support is prioritized for Indian, Southeast Asian, African, and Latin
+            American learners &mdash; not bolted on after English shipping.
+          </p>
+        </div>
+        <div class="glass card-hover rounded-2xl p-6" data-aos="fade-up" data-aos-delay="60">
+          <i class="fa-solid fa-layer-group text-cyan2-400 text-xl"></i>
+          <h3 class="font-display text-white text-xl mt-3">Scalable beyond geoinformatics</h3>
+          <p class="text-frost-300 text-[14px] mt-2 leading-relaxed">
+            While the primary design target is remote sensing, photogrammetry, and GIS instruction, the
+            architecture generalizes to adjacent technical fields across the broader ISPRS community.
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ DOCS / FAQ ============ -->
+<section id="docs" class="relative py-24 border-t border-white/5">
+  <div class="max-w-7xl mx-auto px-6">
+    <div class="max-w-3xl mb-12" data-aos="fade-up">
+      <div class="chip chip-sapphire"><i class="fa-regular fa-file-lines"></i> Evaluator Notes</div>
+      <h2 class="font-display text-4xl md:text-5xl text-white mt-4 tracking-tight">
+        Everything CATCON reviewers might ask.
+      </h2>
+    </div>
+
+    <div class="grid lg:grid-cols-2 gap-4">
+      <details class="glass rounded-2xl p-5 group" data-aos="fade-up">
+        <summary class="flex items-center justify-between">
+          <span class="font-display text-white text-[17px]">How were the four showcase lessons produced?</span>
+          <i class="fa-solid fa-chevron-right text-frost-400 chev"></i>
+        </summary>
+        <p class="text-frost-300 text-[14px] mt-4 leading-relaxed">
+          Each lesson was produced end-to-end by LessonCrafter from the attached PPTX and an authored prompt.
+          No manual post-production was applied &mdash; video, narration, captions, and chapter structure are
+          all deterministic outputs of a single pipeline invocation.
+        </p>
+      </details>
+
+      <details class="glass rounded-2xl p-5 group" data-aos="fade-up" data-aos-delay="60">
+        <summary class="flex items-center justify-between">
+          <span class="font-display text-white text-[17px]">Does LessonCrafter require a GPU?</span>
+          <i class="fa-solid fa-chevron-right text-frost-400 chev"></i>
+        </summary>
+        <p class="text-frost-300 text-[14px] mt-4 leading-relaxed">
+          No. A CPU-only mode is explicitly supported. CUDA and Metal paths exist for wall-clock reduction
+          but are never required. An 8&thinsp;GB machine with no GPU can produce a full-resolution lesson.
+        </p>
+      </details>
+
+      <details class="glass rounded-2xl p-5 group" data-aos="fade-up">
+        <summary class="flex items-center justify-between">
+          <span class="font-display text-white text-[17px]">How does the system handle regional languages?</span>
+          <i class="fa-solid fa-chevron-right text-frost-400 chev"></i>
+        </summary>
+        <p class="text-frost-300 text-[14px] mt-4 leading-relaxed">
+          The narration layer was built with explicit design attention to Indian, Southeast Asian, African,
+          and Latin American regional languages &mdash; including phonetic accuracy for domain terminology in
+          each supported language.
+        </p>
+      </details>
+
+      <details class="glass rounded-2xl p-5 group" data-aos="fade-up" data-aos-delay="60">
+        <summary class="flex items-center justify-between">
+          <span class="font-display text-white text-[17px]">What licence will the release use?</span>
+          <i class="fa-solid fa-chevron-right text-frost-400 chev"></i>
+        </summary>
+        <p class="text-frost-300 text-[14px] mt-4 leading-relaxed">
+          A permissive open-source licence (Apache-2.0 planned). Model weights are planned to be hosted on a
+          public model hub so institutions can mirror them without bandwidth constraints.
+        </p>
+      </details>
+
+      <details class="glass rounded-2xl p-5 group" data-aos="fade-up">
+        <summary class="flex items-center justify-between">
+          <span class="font-display text-white text-[17px]">Can the same source produce multiple outputs?</span>
+          <i class="fa-solid fa-chevron-right text-frost-400 chev"></i>
+        </summary>
+        <p class="text-frost-300 text-[14px] mt-4 leading-relaxed">
+          Yes. A single invocation can emit a short explainer (2&ndash;4&thinsp;min), a full lecture
+          (18&ndash;55&thinsp;min), and a condensed recap (5&ndash;8&thinsp;min) from the same source and plan.
+        </p>
+      </details>
+
+      <details class="glass rounded-2xl p-5 group" data-aos="fade-up" data-aos-delay="60">
+        <summary class="flex items-center justify-between">
+          <span class="font-display text-white text-[17px]">What remains network-dependent?</span>
+          <i class="fa-solid fa-chevron-right text-frost-400 chev"></i>
+        </summary>
+        <p class="text-frost-300 text-[14px] mt-4 leading-relaxed">
+          Only the initial model fetch. After first-time setup, the entire pipeline runs fully offline from
+          a local model cache.
+        </p>
+      </details>
+    </div>
+  </div>
+</section>
+
+<!-- ============ CTA / CONTACT ============ -->
+<section id="contact" class="relative py-24 border-t border-white/5">
+  <div class="max-w-5xl mx-auto px-6">
+    <div class="glass-strong rounded-3xl p-10 md:p-14 relative overflow-hidden" data-aos="fade-up">
+      <div class="absolute -top-10 -right-10 w-60 h-60 bg-sapphire-500/20 rounded-full blur-3xl pointer-events-none"></div>
+      <div class="absolute -bottom-10 -left-10 w-60 h-60 bg-amber2-500/15 rounded-full blur-3xl pointer-events-none"></div>
+      <div class="relative">
+        <div class="chip chip-sapphire mb-5"><i class="fa-solid fa-paper-plane"></i> CATCON Initial Evaluation</div>
+        <h2 class="font-display text-4xl md:text-5xl text-white tracking-tight leading-tight">
+          Submitted for review prior to the <span class="text-gradient-warm">24 April 2026</span> deadline.
+        </h2>
+        <p class="text-frost-300 mt-5 text-[15.5px] max-w-3xl leading-relaxed">
+          This page, the four showcased lessons, and their source PPTX decks constitute the initial
+          evaluation package. Reviewer questions, requests for raw artefacts (intermediate plans,
+          narration timelines, render logs), and integration discussions are welcome.
+        </p>
+        <div class="mt-8 flex flex-wrap gap-3">
+          <button onclick="openContactDialog()" class="btn-primary inline-flex items-center gap-2 h-11 px-5 rounded-lg text-[14px] font-medium text-white">
+            <i class="fa-regular fa-envelope"></i> Request evaluator access
+          </button>
+          <a href="#showcase" class="btn-ghost inline-flex items-center gap-2 h-11 px-5 rounded-lg text-[14px] text-frost-100">
+            <i class="fa-solid fa-play"></i> Re-watch showcase
+          </a>
+          <button onclick="openArchitectureDialog()" class="btn-ghost inline-flex items-center gap-2 h-11 px-5 rounded-lg text-[14px] text-frost-100">
+            <i class="fa-solid fa-diagram-project"></i> Architecture dialog
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ FOOTER ============ -->
+<footer class="border-t border-white/5 py-12 mt-4">
+  <div class="max-w-7xl mx-auto px-6 grid md:grid-cols-12 gap-8 text-[13px] text-frost-400">
+    <div class="md:col-span-5">
+      <div class="flex items-center gap-3">
+        <div class="w-8 h-8 rounded-md bg-gradient-to-br from-sapphire-500 to-sapphire-700 flex items-center justify-center">
+          <i class="fa-solid fa-wave-square text-white text-[12px]"></i>
+        </div>
+        <span class="font-display text-white text-[15px]">LessonCrafter</span>
+      </div>
+      <p class="mt-3 leading-relaxed">
+        A motion lesson engine for the world&rsquo;s classrooms. Offline-first, domain-aware, and
+        engineered for the ISPRS educational mission.
+      </p>
+    </div>
+    <div class="md:col-span-2">
+      <div class="text-white font-medium mb-3">Product</div>
+      <ul class="space-y-2">
+        <li><a href="#showcase" class="hover:text-white">Showcase</a></li>
+        <li><a href="#functions" class="hover:text-white">Functions</a></li>
+        <li><a href="#analytics" class="hover:text-white">Analytics</a></li>
+      </ul>
+    </div>
+    <div class="md:col-span-2">
+      <div class="text-white font-medium mb-3">Engineering</div>
+      <ul class="space-y-2">
+        <li><a href="#requirements" class="hover:text-white">Requirements</a></li>
+        <li><a href="#docs" class="hover:text-white">Evaluator notes</a></li>
+      </ul>
+    </div>
+    <div class="md:col-span-3">
+      <div class="text-white font-medium mb-3">Submission</div>
+      <ul class="space-y-2">
+        <li><i class="fa-regular fa-calendar mr-2 text-sapphire-400"></i>CATCON deadline: 24 Apr 2026</li>
+        <li><i class="fa-brands fa-creative-commons mr-2 text-sapphire-400"></i>Apache-2.0 (planned)</li>
+        <li><i class="fa-solid fa-shield-halved mr-2 text-sapphire-400"></i>Offline-first, auditable</li>
+      </ul>
+    </div>
+  </div>
+  <div class="hairline max-w-7xl mx-auto mt-10"></div>
+  <div class="max-w-7xl mx-auto px-6 mt-6 flex flex-wrap items-center justify-between gap-3 text-[12px] text-frost-500">
+    <div>&copy; 2026 LessonCrafter Research &middot; Submitted to CATCON for ISPRS initial evaluation</div>
+    <div class="font-mono-num">build&thinsp;1.0-RC2 &middot; docs&thinsp;/&thinsp;v1.0</div>
+  </div>
+</footer>
+
+<!-- ============ SCRIPTS ============ -->
+<script>
+  // AOS
+  AOS.init({ duration: 700, easing: 'ease-out', once: true, offset: 40 });
+
+  // ---------- Chart defaults ----------
+  Chart.defaults.color = '#94a3b8';
+  Chart.defaults.font.family = "Inter, system-ui, sans-serif";
+  Chart.defaults.font.size = 12;
+  Chart.defaults.borderColor = 'rgba(148,163,184,0.12)';
+
+  const gridColor = 'rgba(148,163,184,0.08)';
+
+  function gradient(ctx, c1, c2) {
+    const g = ctx.createLinearGradient(0, 0, 0, 320);
+    g.addColorStop(0, c1);
+    g.addColorStop(1, c2);
+    return g;
+  }
+
+  // 01 Domain coverage (grouped bar)
+  const cDomain = document.getElementById('chartDomain').getContext('2d');
+  new Chart(cDomain, {
+    type: 'bar',
+    data: {
+      labels: ['Geoinformatics', 'Remote Sensing', 'Computer Vision', 'Generative AI', 'NLP / Transformers', 'Photogrammetry'],
+      datasets: [
+        {
+          label: 'CNN Object Detection',
+          data: [25, 45, 95, 15, 10, 30],
+          backgroundColor: gradient(cDomain, 'rgba(56,189,248,0.9)', 'rgba(14,165,233,0.3)'),
+          borderRadius: 6, borderSkipped: false,
+        },
+        {
+          label: 'Diffusion Models',
+          data: [10, 15, 70, 95, 30, 5],
+          backgroundColor: gradient(cDomain, 'rgba(34,211,238,0.9)', 'rgba(6,182,212,0.3)'),
+          borderRadius: 6, borderSkipped: false,
+        },
+        {
+          label: 'GIS Stack',
+          data: [98, 92, 35, 10, 5, 75],
+          backgroundColor: gradient(cDomain, 'rgba(251,191,36,0.9)', 'rgba(245,158,11,0.3)'),
+          borderRadius: 6, borderSkipped: false,
+        },
+        {
+          label: 'Transformers',
+          data: [15, 20, 55, 40, 98, 10],
+          backgroundColor: gradient(cDomain, 'rgba(52,211,153,0.9)', 'rgba(16,185,129,0.3)'),
+          borderRadius: 6, borderSkipped: false,
+        },
+      ]
+    },
+    options: {
+      responsive: true,
+      plugins: {
+        legend: { position: 'bottom', labels: { boxWidth: 10, boxHeight: 10, padding: 16 } },
+        tooltip: { backgroundColor: '#0d1423', borderColor: 'rgba(148,163,184,0.2)', borderWidth: 1 },
+      },
+      scales: {
+        x: { grid: { color: gridColor, drawBorder: false }, ticks: { color: '#94a3b8' } },
+        y: { grid: { color: gridColor, drawBorder: false }, ticks: { color: '#94a3b8', callback: v => v + '%' }, suggestedMax: 100 },
+      }
+    }
+  });
+
+  // 02 Radar - pipeline capability profile
+  const cRadar = document.getElementById('chartRadar').getContext('2d');
+  new Chart(cRadar, {
+    type: 'radar',
+    data: {
+      labels: ['Ingestion', 'Planning', 'Motion', 'Narration', 'Composition', 'Export', 'Offline'],
+      datasets: [{
+        label: 'LessonCrafter v1.0-RC2',
+        data: [95, 92, 88, 90, 94, 96, 100],
+        borderColor: '#38bdf8',
+        backgroundColor: 'rgba(56,189,248,0.2)',
+        pointBackgroundColor: '#f59e0b',
+        pointBorderColor: '#0a0f1e',
+        pointHoverRadius: 6,
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: {
+        legend: { labels: { color: '#cbd5e1' }, position: 'bottom' },
+        tooltip: { backgroundColor: '#0d1423', borderColor: 'rgba(148,163,184,0.2)', borderWidth: 1 },
+      },
+      scales: {
+        r: {
+          angleLines: { color: 'rgba(148,163,184,0.12)' },
+          grid:       { color: 'rgba(148,163,184,0.12)' },
+          pointLabels:{ color: '#e2e8f0', font: { size: 12 } },
+          ticks:      { color: 'rgba(148,163,184,0.5)', backdropColor: 'transparent', stepSize: 20 },
+          suggestedMin: 0, suggestedMax: 100,
+        }
+      }
+    }
+  });
+
+  // 03 Languages by region (horizontal bar)
+  const cLang = document.getElementById('chartLanguages').getContext('2d');
+  new Chart(cLang, {
+    type: 'bar',
+    data: {
+      labels: ['South Asia', 'Southeast Asia', 'Africa', 'Latin America', 'Europe', 'East Asia'],
+      datasets: [{
+        label: 'Supported languages',
+        data: [14, 10, 12, 6, 8, 4],
+        backgroundColor: [
+          'rgba(56,189,248,0.85)',
+          'rgba(34,211,238,0.85)',
+          'rgba(52,211,153,0.85)',
+          'rgba(251,191,36,0.85)',
+          'rgba(125,211,252,0.85)',
+          'rgba(245,158,11,0.85)',
+        ],
+        borderRadius: 8,
+        borderSkipped: false,
+        barThickness: 18,
+      }]
+    },
+    options: {
+      indexAxis: 'y',
+      responsive: true,
+      plugins: {
+        legend: { display: false },
+        tooltip: { backgroundColor: '#0d1423', borderColor: 'rgba(148,163,184,0.2)', borderWidth: 1 },
+      },
+      scales: {
+        x: { grid: { color: gridColor, drawBorder: false }, ticks: { color: '#94a3b8' }, suggestedMax: 16 },
+        y: { grid: { display: false }, ticks: { color: '#e2e8f0' } },
+      }
+    }
+  });
+
+  // 04 Batch output per lesson (stacked bar)
+  const cBatch = document.getElementById('chartBatch').getContext('2d');
+  new Chart(cBatch, {
+    type: 'bar',
+    data: {
+      labels: ['CNN Detection', 'Diffusion', 'GIS Stack', 'Transformers'],
+      datasets: [
+        { label: 'Short explainer', data: [3, 3, 4, 3], backgroundColor: 'rgba(56,189,248,0.85)', borderRadius: 6 },
+        { label: 'Full lecture',    data: [24, 32, 42, 35], backgroundColor: 'rgba(245,158,11,0.85)', borderRadius: 6 },
+        { label: 'Condensed recap', data: [6, 7, 8, 6],  backgroundColor: 'rgba(52,211,153,0.85)', borderRadius: 6 },
+      ]
+    },
+    options: {
+      responsive: true,
+      plugins: {
+        legend: { position: 'bottom', labels: { boxWidth: 10, boxHeight: 10, padding: 14 } },
+        tooltip: { backgroundColor: '#0d1423', borderColor: 'rgba(148,163,184,0.2)', borderWidth: 1 },
+      },
+      scales: {
+        x: { stacked: true, grid: { display: false }, ticks: { color: '#e2e8f0' } },
+        y: { stacked: true, grid: { color: gridColor, drawBorder: false }, ticks: { color: '#94a3b8', callback: v => v + 'm' } },
+      }
+    }
+  });
+
+  // 05 Throughput line
+  const cTp = document.getElementById('chartThroughput').getContext('2d');
+  new Chart(cTp, {
+    type: 'line',
+    data: {
+      labels: ['480p', '720p', '1080p', '1440p', '2160p'],
+      datasets: [
+        { label: 'CPU-only', data: [1.8, 1.3, 0.82, 0.48, 0.22], borderColor: '#38bdf8', backgroundColor: 'rgba(56,189,248,0.15)', tension: 0.4, fill: true, pointBackgroundColor: '#38bdf8' },
+        { label: 'CUDA',     data: [5.6, 4.8, 3.9, 2.6, 1.4], borderColor: '#f59e0b', backgroundColor: 'rgba(245,158,11,0.12)', tension: 0.4, fill: true, pointBackgroundColor: '#f59e0b' },
+        { label: 'Metal',    data: [4.2, 3.6, 2.9, 2.0, 1.0], borderColor: '#34d399', backgroundColor: 'rgba(52,211,153,0.10)', tension: 0.4, fill: true, pointBackgroundColor: '#34d399' },
+      ]
+    },
+    options: {
+      responsive: true,
+      plugins: {
+        legend: { position: 'bottom', labels: { boxWidth: 10, boxHeight: 10, padding: 14 } },
+        tooltip: { backgroundColor: '#0d1423', borderColor: 'rgba(148,163,184,0.2)', borderWidth: 1 },
+      },
+      scales: {
+        x: { grid: { color: gridColor, drawBorder: false }, ticks: { color: '#e2e8f0' } },
+        y: { grid: { color: gridColor, drawBorder: false }, ticks: { color: '#94a3b8', callback: v => v + 'x rt' }, title: { display: true, text: 'real-time multiple', color: '#94a3b8' } },
+      }
+    }
+  });
+
+  // ---------- SweetAlert2 helpers ----------
+  const DECKS = {
+    cnn: {
+      title: 'CNN Object Detection — Source Deck',
+      file:  'cnn_object_detection.pptx',
+      size:  '1.22 MB',
+      slides: 24,
+      topics: 'Backbones · Anchors · NMS · Loss functions',
+      domain: 'Computer Vision · Deep Learning',
+      color: '#38bdf8'
+    },
+    diffusion: {
+      title: 'Diffusion Models — Source Deck',
+      file:  'diffusion_models_explainer.pptx',
+      size:  '2.64 MB',
+      slides: 31,
+      topics: 'Forward / reverse SDE · Score matching · Sampling',
+      domain: 'Generative AI · Probabilistic Modeling',
+      color: '#22d3ee'
+    },
+    gis: {
+      title: 'The GIS Stack — Source Deck',
+      file:  'gis_stack_explainer.pptx',
+      size:  '2.49 MB',
+      slides: 28,
+      topics: 'Raster · Vector · Projections · Sensor footprints · Spectral signatures',
+      domain: 'Geoinformatics · ISPRS core',
+      color: '#f59e0b'
+    },
+    transformers: {
+      title: 'Transformers, End-to-End — Source Deck',
+      file:  'transformers_explained.pptx',
+      size:  '1.86 MB',
+      slides: 26,
+      topics: 'Self-attention · Positional encoding · Encoder / Decoder',
+      domain: 'NLP Foundations · Attention',
+      color: '#34d399'
+    }
+  };
+
+  function openDeckPreview(key) {
+    const d = DECKS[key];
+    const officeUrl = 'https://view.officeapps.live.com/op/embed.aspx?src=' + encodeURIComponent(location.origin + location.pathname.replace(/\/[^/]*$/, '/') + d.file);
+    const html = `
+      <div style="text-align:left">
+        <div style="display:flex; gap:12px; align-items:center; margin-bottom:14px;">
+          <div style="width:40px;height:40px;border-radius:10px;background:${d.color}22;border:1px solid ${d.color}55;display:flex;align-items:center;justify-content:center;">
+            <i class="fa-solid fa-file-powerpoint" style="color:${d.color}"></i>
+          </div>
+          <div>
+            <div style="font-family:'Space Grotesk',Inter,sans-serif;color:#f8fafc;font-size:16px;">${d.file}</div>
+            <div style="color:#94a3b8;font-size:12px;">${d.domain}</div>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px;">
+          <div style="padding:10px;border:1px solid rgba(148,163,184,.15);border-radius:10px;">
+            <div style="font-size:10px;color:#94a3b8;text-transform:uppercase;letter-spacing:.14em;">Size</div>
+            <div style="color:#e5e7eb;font-family:JetBrains Mono,monospace;margin-top:4px;">${d.size}</div>
+          </div>
+          <div style="padding:10px;border:1px solid rgba(148,163,184,.15);border-radius:10px;">
+            <div style="font-size:10px;color:#94a3b8;text-transform:uppercase;letter-spacing:.14em;">Slides</div>
+            <div style="color:#e5e7eb;font-family:JetBrains Mono,monospace;margin-top:4px;">${d.slides}</div>
+          </div>
+        </div>
+        <div style="padding:12px;border:1px solid rgba(148,163,184,.15);border-radius:10px;margin-bottom:14px;">
+          <div style="font-size:10px;color:#94a3b8;text-transform:uppercase;letter-spacing:.14em;">Coverage</div>
+          <div style="color:#cbd5e1;font-size:13px;margin-top:4px;">${d.topics}</div>
+        </div>
+        <div style="font-size:12px;color:#94a3b8;line-height:1.6;">
+          <i class="fa-solid fa-circle-info" style="color:#38bdf8"></i>
+          When this page is hosted on a public URL, the deck renders inline via Office Online Viewer.
+          From local filesystem you can still download and open the PPTX directly.
+        </div>
+      </div>
+    `;
+    Swal.fire({
+      title: d.title,
+      html: html,
+      showCancelButton: true,
+      confirmButtonText: '<i class="fa-solid fa-download"></i>&nbsp; Download PPTX',
+      cancelButtonText:  '<i class="fa-solid fa-up-right-from-square"></i>&nbsp; Open in Office Viewer',
+      customClass: { popup: 'swal-dark' },
+      width: 560,
+      background: '#0d1423',
+    }).then(res => {
+      if (res.isConfirmed) {
+        const a = document.createElement('a'); a.href = d.file; a.download = d.file; a.click();
+      } else if (res.dismiss === Swal.DismissReason.cancel) {
+        window.open(officeUrl, '_blank', 'noopener');
+      }
+    });
+  }
+
+  function openArchitectureDialog() {
+    Swal.fire({
+      title: 'Pipeline Architecture',
+      html: `
+        <div style="text-align:left;">
+          <div style="font-size:13.5px;color:#cbd5e1;line-height:1.7;">
+            <b style="color:#7dd3fc;">1 · Ingestion</b> → prompts, PPTX, PDF, Markdown, LaTeX, transcripts are normalized into a <i>LessonIR</i> document.<br/>
+            <b style="color:#7dd3fc;">2 · Planning</b> → LessonIR is expanded into a timed, beat-annotated lesson plan with explicit learning objectives.<br/>
+            <b style="color:#7dd3fc;">3 · Motion composer</b> → domain-aware animated diagrams, equation walkthroughs, map-based visualizations.<br/>
+            <b style="color:#7dd3fc;">4 · Narration</b> → multilingual synthesis with adjustable pacing; regional-language first.<br/>
+            <b style="color:#7dd3fc;">5 · Composition</b> → subtitles, chapter markers, section titling, frame-accurate sync.<br/>
+            <b style="color:#7dd3fc;">6 · Export</b> → MP4 targets for YouTube, LMS, offline classroom distribution.<br/>
+            <b style="color:#7dd3fc;">7 · Batch</b> → same source &rarr; short explainer, full lecture, condensed recap.
+          </div>
+        </div>`,
+      icon: 'info',
+      iconColor: '#38bdf8',
+      confirmButtonText: 'Got it',
+      customClass: { popup: 'swal-dark' },
+      width: 640,
+      background: '#0d1423',
+    });
+  }
+
+  function openContactDialog() {
+    Swal.fire({
+      title: 'Request evaluator access',
+      html: `
+        <div style="text-align:left;font-size:13.5px;color:#cbd5e1;line-height:1.7">
+          Evaluator artefacts available on request: intermediate LessonIR plans, narration timelines, render logs,
+          and command-line transcripts for each of the four showcased lessons.
+          <div style="margin-top:14px;padding:12px;border:1px solid rgba(148,163,184,.18);border-radius:10px;background:rgba(56,189,248,0.06)">
+            <b style="color:#7dd3fc">CATCON · ISPRS</b><br/>
+            Submitted for Initial Evaluation prior to the <b>24 April 2026</b> deadline.
+          </div>
+        </div>
+      `,
+      confirmButtonText: 'Close',
+      customClass: { popup: 'swal-dark' },
+      width: 560,
+      background: '#0d1423',
+    });
+  }
+
+  function openShortcutPalette() {
+    Swal.fire({
+      title: 'Quick navigation',
+      html: `
+        <div style="text-align:left;display:grid;grid-template-columns:1fr;gap:8px;font-size:13.5px">
+          ${[
+            ['Showcase','#showcase','fa-film'],
+            ['Core functions','#functions','fa-cubes'],
+            ['Analytics dashboard','#analytics','fa-chart-column'],
+            ['System requirements','#requirements','fa-server'],
+            ['ISPRS alignment','#isprs','fa-satellite-dish'],
+            ['Evaluator notes','#docs','fa-file-lines'],
+          ].map(([l,h,i]) => `<a href="${h}" onclick="Swal.close()" style="display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid rgba(148,163,184,.15);border-radius:10px;color:#e5e7eb;text-decoration:none;"><i class="fa-solid ${i}" style="color:#38bdf8;width:16px"></i>${l}</a>`).join('')}
+        </div>`,
+      showConfirmButton: false,
+      customClass: { popup: 'swal-dark' },
+      width: 460,
+      background: '#0d1423',
+    });
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      openShortcutPalette();
+    }
+  });
+</script>
+</body>
+</html>
