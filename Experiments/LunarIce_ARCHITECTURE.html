@@ -1,0 +1,1113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Subsurface Ice Detection — Architecture</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg1:#eaf1ff; --bg2:#e0ebff; --bg3:#d9ecf8;
+    --sky:#AAC4F5; --blue:#8CA9FF; --cyan:#86d0e0; --indigo:#5b7cf0;
+    --teal:#2f9bb4;
+    --ink:#1d2740; --ink-soft:#46557a; --link:#3f63d8;
+    --glass:rgba(255,255,255,0.55);
+    --glass-strong:rgba(255,255,255,0.72);
+    --glass-border:rgba(255,255,255,0.65);
+    --shadow:0 10px 34px rgba(60,90,170,0.16);
+    --shadow-dark:rgba(120,140,190,0.40);
+    --shadow-light:rgba(255,255,255,0.95);
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    font-family:'Inter',system-ui,sans-serif;color:var(--ink);margin:0;min-height:100vh;
+    line-height:1.6;position:relative;overflow-x:hidden;
+    background:linear-gradient(135deg,#eaf1ff 0%,#e1ecff 45%,#dbeef9 100%);
+  }
+  /* blurred gradient blobs (more blur for glass to read against) */
+  .blob{position:fixed;border-radius:50%;filter:blur(120px);z-index:0;pointer-events:none}
+  .blob-1{width:560px;height:560px;background:var(--sky);top:-180px;right:-120px;opacity:.6}
+  .blob-2{width:520px;height:520px;background:var(--blue);bottom:-200px;left:-160px;opacity:.5}
+  .blob-3{width:440px;height:440px;background:var(--cyan);top:38%;left:48%;opacity:.45}
+  .blob-4{width:360px;height:360px;background:#bcd2ff;top:62%;right:8%;opacity:.4}
+
+  /* glass + neumorphism */
+  .glass{
+    background:var(--glass);backdrop-filter:blur(18px) saturate(150%);
+    -webkit-backdrop-filter:blur(18px) saturate(150%);
+    border:1px solid var(--glass-border);border-radius:22px;box-shadow:var(--shadow);
+  }
+  .glass-strong{background:var(--glass-strong);backdrop-filter:blur(20px) saturate(160%);
+    -webkit-backdrop-filter:blur(20px) saturate(160%);
+    border:1px solid var(--glass-border);border-radius:20px;box-shadow:var(--shadow);}
+  .neu-inset{
+    border-radius:16px;background:rgba(245,249,255,0.6);
+    backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+    box-shadow:inset 4px 4px 10px var(--shadow-dark),inset -4px -4px 10px var(--shadow-light);
+    border:1px solid rgba(255,255,255,0.5);
+  }
+  .num-badge{
+    flex:none;display:grid;place-items:center;width:46px;height:46px;border-radius:14px;
+    background:linear-gradient(145deg,#9fb8ff,#6f8dff);color:#fff;font-weight:800;font-size:1.25rem;
+    box-shadow:4px 4px 10px var(--shadow-dark),-4px -4px 10px var(--shadow-light);
+  }
+  .pill{display:inline-flex;align-items:center;gap:.4rem;background:linear-gradient(145deg,#7e9cff,#6f8dff);
+    color:#fff;font-weight:600;font-size:.78rem;padding:.28rem .8rem;border-radius:999px;letter-spacing:.02em;
+    box-shadow:3px 3px 8px var(--shadow-dark),-2px -2px 6px var(--shadow-light);}
+  h1,h2,h3{color:var(--ink);font-weight:800;letter-spacing:-.01em}
+  .sec-label{display:inline-block;font-weight:700;font-size:.8rem;color:#283a6a;
+    background:rgba(140,169,255,0.28);padding:.22rem .62rem;border-radius:8px;margin-bottom:.4rem;
+    border:1px solid rgba(255,255,255,0.5)}
+  a{color:var(--link);text-decoration:none;border-bottom:1px solid rgba(63,99,216,.3)}
+  a:hover{border-bottom-color:var(--link)}
+  code{font-family:'JetBrains Mono',monospace;font-size:.86em;background:rgba(140,169,255,.16);
+    color:#33457e;padding:.08em .38em;border-radius:6px}
+  /* code block with attached library bar */
+  .codewrap{margin:0;border-radius:16px;overflow:hidden;border:1px solid rgba(255,255,255,0.5);
+    box-shadow:var(--shadow)}
+  .code-head{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem;
+    background:rgba(255,255,255,0.62);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+    padding:.5rem .8rem;font-size:.74rem;color:var(--ink-soft);font-weight:600;
+    border-bottom:1px solid rgba(140,169,255,.25)}
+  .lib{display:inline-flex;align-items:center;background:rgba(47,155,180,0.15);color:#1d6577;
+    border:1px solid rgba(47,155,180,.3);padding:.1rem .5rem;border-radius:999px;font-weight:600;
+    font-family:'JetBrains Mono',monospace;font-size:.72rem}
+  pre{font-family:'JetBrains Mono',monospace;font-size:.8rem;line-height:1.55;color:#2b3a5f;
+    background:rgba(248,251,255,0.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+    padding:16px 18px;overflow-x:auto;margin:0}
+  pre.diagram{color:#33437a;background:rgba(238,243,255,0.78)}
+  table{width:100%;border-collapse:separate;border-spacing:0;font-size:.9rem;overflow:hidden;border-radius:14px}
+  thead th{background:rgba(140,169,255,0.42);color:#22305a;font-weight:700;text-align:left;padding:.7rem .85rem}
+  tbody td{padding:.62rem .85rem;vertical-align:top;border-top:1px solid rgba(140,169,255,.2)}
+  tbody tr:nth-child(odd){background:rgba(255,255,255,0.42)}
+  tbody tr:nth-child(even){background:rgba(232,240,255,0.5)}
+  .lead{color:var(--ink-soft)}
+  .callout{border-left:5px solid var(--blue)}
+  ul.tight{margin:.3rem 0 0;padding-left:1.15rem}
+  ul.tight li{margin:.22rem 0}
+  .grid-cards{display:grid;gap:14px}
+  @media(min-width:680px){.grid-2{grid-template-columns:1fr 1fr}}
+  hr.soft{border:none;height:1px;background:linear-gradient(90deg,transparent,rgba(140,169,255,.5),transparent);margin:30px 0}
+
+  /* ---------- 3-COLUMN LAYOUT WITH SIDE PANELS ---------- */
+  .layout{position:relative;z-index:1;display:grid;gap:20px;max-width:1460px;margin:0 auto;
+    padding:24px 20px 110px;grid-template-columns:222px minmax(0,1fr) 250px}
+  .side{position:sticky;top:20px;align-self:start;height:calc(100vh - 130px);overflow-y:auto;padding:18px}
+  .side::-webkit-scrollbar{width:7px}
+  .side::-webkit-scrollbar-thumb{background:rgba(140,169,255,.4);border-radius:9px}
+  .side h4{font-size:.74rem;text-transform:uppercase;letter-spacing:.08em;color:var(--teal);margin:.2rem 0 .5rem}
+  .nav a{display:block;padding:.34rem .55rem;border-radius:10px;border-bottom:none;color:var(--ink-soft);
+    font-weight:500;font-size:.86rem;transition:.15s}
+  .nav a:hover{background:rgba(140,169,255,.18);color:var(--link)}
+  .nav a.active{background:linear-gradient(145deg,rgba(143,168,255,.32),rgba(134,208,224,.28));
+    color:#23335f;font-weight:700}
+  .nav .grp{margin-top:.7rem}
+  .qref{font-size:.84rem}
+  .qref .crit{font-family:'JetBrains Mono',monospace;font-weight:600;color:#1d6577;
+    background:rgba(47,155,180,.14);border:1px solid rgba(47,155,180,.3);padding:.4rem .6rem;
+    border-radius:10px;display:block;margin:.3rem 0 .7rem;font-size:.78rem}
+  .qref .row{display:flex;justify-content:space-between;gap:8px;padding:.2rem 0;
+    border-bottom:1px dashed rgba(140,169,255,.3)}
+  .qref .row span:last-child{color:var(--ink);font-weight:600;font-family:'JetBrains Mono',monospace;font-size:.78rem}
+
+  /* bottom access panel */
+  .dock{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:30;
+    display:flex;align-items:center;gap:.4rem;padding:.5rem .7rem;max-width:94vw;overflow-x:auto}
+  .dock a{border-bottom:none;flex:none}
+  .dock .chip{display:inline-flex;align-items:center;gap:.35rem;font-size:.8rem;font-weight:600;
+    color:#26365f;background:rgba(255,255,255,0.6);padding:.4rem .7rem;border-radius:999px;
+    border:1px solid rgba(255,255,255,0.6);transition:.15s;box-shadow:2px 2px 6px var(--shadow-dark)}
+  .dock .chip:hover{background:linear-gradient(145deg,#8fa8ff,#6f8dff);color:#fff}
+  .dock .chip.num{width:34px;height:34px;justify-content:center;padding:0;font-weight:800}
+
+  @media(max-width:1180px){
+    .layout{grid-template-columns:200px minmax(0,1fr)}
+    .side-right{display:none}
+  }
+  @media(max-width:860px){
+    .layout{grid-template-columns:1fr;padding-bottom:120px}
+    .side-left{display:none}
+  }
+
+  /* ---------- ENTERPRISE APP SHELL ---------- */
+  .appbar{position:sticky;top:0;z-index:40;display:flex;align-items:center;gap:14px;
+    padding:10px 22px;margin:0 0 4px;border-radius:0 0 18px 18px;border-top:none}
+  .appbar .brand{font-weight:800;color:var(--ink);font-size:1rem;letter-spacing:-.01em;display:flex;align-items:center;gap:10px}
+  .appbar .dot{width:28px;height:28px;border-radius:9px;flex:none;
+    background:linear-gradient(145deg,#9fb8ff,#6f8dff);box-shadow:3px 3px 8px var(--shadow-dark),-2px -2px 6px var(--shadow-light)}
+  .appbar .crumb{color:var(--ink-soft);font-weight:500;font-size:.84rem}
+  .appbar nav{display:flex;gap:4px;margin-left:auto;flex-wrap:wrap}
+  .appbar nav a{font-size:.82rem;font-weight:600;color:var(--ink-soft);padding:.34rem .7rem;border-radius:10px;border-bottom:none}
+  .appbar nav a:hover{background:rgba(140,169,255,.2);color:var(--link)}
+  .appbar .tag{font-size:.72rem;font-weight:700;color:#1d6577;background:rgba(47,155,180,.16);
+    border:1px solid rgba(47,155,180,.3);padding:.26rem .6rem;border-radius:999px}
+  @media(max-width:980px){.appbar nav{display:none}}
+
+  .side{top:80px}
+  main section, header{scroll-margin-top:84px}
+
+  /* center the (A) core-architecture flowcharts in the middle */
+  main section > pre.diagram{width:fit-content;max-width:100%;margin-left:auto;margin-right:auto}
+
+  /* ---------- INTERACTIVE MERMAID FLOWCHART ---------- */
+  .flow-card{padding:14px 16px;margin-top:14px}
+  .flow-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+  .flow-ctrl{display:flex;gap:6px}
+  .flow-ctrl button{font-family:'Inter',sans-serif;font-weight:700;font-size:.78rem;color:#26365f;cursor:pointer;
+    background:rgba(255,255,255,0.6);border:1px solid rgba(255,255,255,0.7);border-radius:10px;padding:.3rem .62rem;
+    box-shadow:2px 2px 6px var(--shadow-dark),-2px -2px 6px var(--shadow-light);transition:.15s}
+  .flow-ctrl button:hover{background:linear-gradient(145deg,#8fa8ff,#6f8dff);color:#fff}
+  .flow-stage{height:390px;overflow:hidden;position:relative;cursor:grab;border-radius:14px;
+    background:rgba(238,243,255,0.5);border:1px solid rgba(255,255,255,0.5)}
+  .flow-stage:active{cursor:grabbing}
+  .flow-stage .mermaid{display:inline-block;transform-origin:0 0;padding:16px;font-family:'Inter',sans-serif}
+  .flow-hint{margin:.5rem 0 0;font-size:.74rem;color:var(--ink-soft);text-align:center}
+</style>
+</head>
+<body>
+<div class="blob blob-1"></div>
+<div class="blob blob-2"></div>
+<div class="blob blob-3"></div>
+<div class="blob blob-4"></div>
+
+<!-- ===================== ENTERPRISE APP BAR ===================== -->
+<div class="appbar glass-strong">
+  <div class="brand"><span class="moon"></span>Lunar Ice Mission Console</div>
+  <span class="crumb">Chandrayaan-2 &middot; DFSAR + OHRC &middot; South Polar PSR Program</span>
+  <nav>
+    <a href="#pipeline">Pipeline</a>
+    <a href="#p1">Problems</a>
+    <a href="#data">Datasets</a>
+    <a href="#libs">Libraries</a>
+    <a href="#judges">Scoring</a>
+    <span class="tag">30 h hackathon</span>
+  </nav>
+</div>
+
+<div class="layout">
+
+  <!-- ===================== LEFT SIDE PANEL ===================== -->
+  <aside class="side side-left glass nav">
+    <div class="pill" style="margin-bottom:.7rem">CH-2 Ice Mission</div>
+    <h4>Navigate</h4>
+    <a href="#top">Overview</a>
+    <a href="#glossary">Glossary</a>
+    <a href="#pipeline">Pipeline overview</a>
+    <a href="#foundations">Data foundations</a>
+    <div class="grp"></div>
+    <h4>The 6 Problems</h4>
+    <a href="#p1">1 &middot; PSR mapping</a>
+    <a href="#p2">2 &middot; Radar ice detection</a>
+    <a href="#p3">3 &middot; Terrain hazards</a>
+    <a href="#p4">4 &middot; Landing site</a>
+    <a href="#p5">5 &middot; Rover traverse</a>
+    <a href="#p6">6 &middot; Ice volume</a>
+    <div class="grp"></div>
+    <h4>Reference</h4>
+    <a href="#orch">Orchestration</a>
+    <a href="#data">Datasets &amp; links</a>
+    <a href="#libs">Libraries</a>
+  </aside>
+
+  <!-- ===================== MAIN CONTENT ===================== -->
+  <main>
+    <!-- HERO -->
+    <header id="top" class="glass" style="padding:32px 32px">
+      <span class="pill">Architecture Document</span>
+      <h1 style="font-size:2.05rem;margin:.6rem 0 .4rem;line-height:1.2">
+        Subsurface Ice Detection in Lunar South Polar Doubly-Shadowed Craters
+      </h1>
+      <p class="lead" style="margin:.2rem 0 1rem;font-weight:600">Chandrayaan-2 DFSAR (Dual Frequency Synthetic Aperture Radar) + OHRC (Orbiter High Resolution Camera)</p>
+      <div class="neu-inset" style="padding:16px 20px">
+        <p style="margin:.2rem 0"><strong>Goal:</strong> Detect &amp; characterize subsurface water-ice under a doubly-shadowed crater floor, prove it is ice (not rock) using radar physics, then plan a landing site, a rover traverse, and estimate ice volume in the top ~5&nbsp;m of regolith.</p>
+        <p style="margin:.5rem 0 .2rem"><strong>Constraint:</strong> Use ONLY Chandrayaan-2 DFSAR (radar) and OHRC (camera). 30 hours.</p>
+      </div>
+    </header>
+
+    <!-- HOW TO READ -->
+    <section class="glass-strong callout" style="padding:20px 24px;margin-top:20px">
+      <p style="margin:0"><strong>How to read each problem:</strong> every problem follows the same skeleton —
+      <span style="font-family:'JetBrains Mono',monospace;font-size:.86rem">(A) Physics/Math core &rarr; (B) optional ML/AI layer &rarr; (C) why it works &rarr; (D) data in/out &rarr; (E) algorithm + parameters &rarr; (F) code.</span>
+      The physics is the foundation that must stand on its own; ML/AI (Machine Learning / Artificial Intelligence) is added <em>only where it measurably helps</em> (segmentation, classification, learned cost), never as a replacement for the physics.</p>
+    </section>
+
+    <!-- GLOSSARY -->
+    <section id="glossary" class="glass" style="padding:26px 28px;margin-top:20px">
+      <h2 style="font-size:1.35rem;margin:0 0 .2rem">Glossary</h2>
+      <p class="lead" style="margin:.1rem 0 1rem">Every abbreviation, expanded once here and again at first use below.</p>
+      <table>
+        <thead><tr><th style="width:120px">Short</th><th>Full name</th></tr></thead>
+        <tbody>
+          <tr><td><strong>PSR</strong></td><td>Permanently Shadowed Region</td></tr>
+          <tr><td><strong>DFSAR</strong></td><td>Dual Frequency Synthetic Aperture Radar</td></tr>
+          <tr><td><strong>SAR</strong></td><td>Synthetic Aperture Radar</td></tr>
+          <tr><td><strong>OHRC</strong></td><td>Orbiter High Resolution Camera</td></tr>
+          <tr><td><strong>TMC-2</strong></td><td>Terrain Mapping Camera-2</td></tr>
+          <tr><td><strong>DEM</strong></td><td>Digital Elevation Model</td></tr>
+          <tr><td><strong>CPR</strong></td><td>Circular Polarization Ratio</td></tr>
+          <tr><td><strong>DOP</strong></td><td>Degree of Polarization</td></tr>
+          <tr><td><strong>SLC</strong></td><td>Single Look Complex (radar product with amplitude + phase)</td></tr>
+          <tr><td><strong>CBOE</strong></td><td>Coherent Backscatter Opposition Effect</td></tr>
+          <tr><td><strong>CRIM</strong></td><td>Complex Refractive Index Mixing (model)</td></tr>
+          <tr><td><strong>MCDA</strong></td><td>Multi-Criteria Decision Analysis</td></tr>
+          <tr><td><strong>AHP</strong></td><td>Analytic Hierarchy Process</td></tr>
+          <tr><td><strong>RMS</strong></td><td>Root Mean Square</td></tr>
+          <tr><td><strong>DN</strong></td><td>Digital Number (raw pixel brightness count)</td></tr>
+          <tr><td><strong>PDS4</strong></td><td>Planetary Data System, version 4 (file format)</td></tr>
+          <tr><td><strong>SPICE</strong></td><td>Spacecraft, Planet, Instrument, C-matrix, Events (NASA NAIF geometry toolkit)</td></tr>
+          <tr><td><strong>EPSG</strong></td><td>European Petroleum Survey Group (coordinate-system code registry)</td></tr>
+          <tr><td><strong>I+jQ</strong></td><td>In-phase + Quadrature (complex radar sample)</td></tr>
+          <tr><td><strong>ML / AI</strong></td><td>Machine Learning / Artificial Intelligence</td></tr>
+          <tr><td><strong>CNN</strong></td><td>Convolutional Neural Network</td></tr>
+          <tr><td><strong>U-Net</strong></td><td>a CNN architecture shaped like a "U" for image segmentation</td></tr>
+          <tr><td><strong>YOLO/nn-Unet</strong></td><td>You Only Look Once (real-time object-detection network)</td></tr>
+          <tr><td><strong>RL</strong></td><td>Reinforcement Learning</td></tr>
+          <tr><td><strong>MCP</strong></td><td>Minimum Cost Path</td></tr>
+          <tr><td><strong>NSGA-II</strong></td><td>Non-dominated Sorting Genetic Algorithm II</td></tr>
+          <tr><td><strong>GP</strong></td><td>Gaussian Process (regression)</td></tr>
+          <tr><td><strong>MCMC</strong></td><td>Markov Chain Monte Carlo (Bayesian sampling)</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- PIPELINE -->
+    <section id="pipeline" class="glass" style="padding:26px 28px;margin-top:20px">
+      <h2 style="font-size:1.35rem;margin:0 0 .8rem">The 6 problems — the whole pipeline</h2>
+      <table>
+        <thead><tr><th style="width:40px">#</th><th>Problem</th><th>Core question</th><th>Primary data</th></tr></thead>
+        <tbody>
+          <tr><td><strong>1</strong></td><td>PSR &amp; doubly-shadowed crater mapping</td><td><em>Where</em> are the coldest never-lit floors?</td><td>DEM + illumination/thermal model</td></tr>
+          <tr><td><strong>2</strong></td><td>Radar ice detection</td><td>Is the floor <em>ice</em> or <em>rough rock</em>?</td><td>DFSAR (polarimetric)</td></tr>
+          <tr><td><strong>3</strong></td><td>Terrain &amp; hazard characterization</td><td>Is the ground <em>safe</em> (slope/boulders)?</td><td>OHRC</td></tr>
+          <tr><td><strong>4</strong></td><td>Landing site selection</td><td><em>Where</em> do we land safely &amp; near ice?</td><td>Outputs of 1+2+3</td></tr>
+          <tr><td><strong>5</strong></td><td>Rover traverse planning</td><td><em>How</em> does the rover reach the ice?</td><td>Cost map from 3 + illumination from 1</td></tr>
+          <tr><td><strong>6</strong></td><td>Ice volume estimation</td><td><em>How much</em> ice (top 5 m)?</td><td>DFSAR backscatter + dielectric model</td></tr>
+        </tbody>
+      </table>
+      <p class="lead" style="margin:1rem 0 0">The data flows downhill: 1&rarr;2&rarr;3 produce raster layers, 4 fuses them into a site, 5 routes on them, 6 quantifies the target. Build them as independent modules that read/write GeoTIFF files.</p>
+    </section>
+
+    <!-- FOUNDATIONS -->
+    <section id="foundations" class="glass" style="padding:26px 28px;margin-top:20px">
+      <h2 style="font-size:1.35rem;margin:0 0 1rem">Common data foundations <span class="lead" style="font-size:.9rem;font-weight:500">(read this first)</span></h2>
+      <div class="grid-cards grid-2">
+        <div class="neu-inset" style="padding:16px 18px">
+          <span class="sec-label">DFSAR — Dual Frequency Synthetic Aperture Radar</span>
+          <ul class="tight">
+            <li><strong>Bands:</strong> L-band (~1.25&nbsp;GHz, &lambda;&approx;24&nbsp;cm) &amp; S-band (~2.4&nbsp;GHz, &lambda;&approx;12.5&nbsp;cm). L-band penetrates a few meters &rarr; the <em>subsurface</em> sensor.</li>
+            <li><strong>Mode:</strong> hybrid-polarimetric (transmit circular, receive H &amp; V) &rarr; Stokes parameters &rarr; CPR, DOP, m-&chi;.</li>
+            <li><strong>Levels:</strong> Level-1 SLC (keeps phase, needed for polarimetry), Level-2 calibrated. Source: ISRO PRADAN / ISSDC.</li>
+            <li><strong>Format:</strong> GeoTIFF or PDS4 (<code>.img</code>+<code>.xml</code>). SLC pixels are complex, I+jQ.</li>
+          </ul>
+        </div>
+        <div class="neu-inset" style="padding:16px 18px">
+          <span class="sec-label">OHRC — Orbiter High Resolution Camera</span>
+          <ul class="tight">
+            <li><strong>Resolution:</strong> ~0.25&ndash;0.32&nbsp;m/pixel panchromatic &mdash; the sharpest lunar imagery available.</li>
+            <li><strong>Use:</strong> boulder detection, shadow measurement, slope via shape-from-shading, hazard maps.</li>
+            <li><strong>Format:</strong> PDS4 (<code>.img</code>+<code>.xml</code>) or GeoTIFF, 12-bit grayscale DN.</li>
+          </ul>
+          <span class="sec-label" style="margin-top:.7rem">Coordinate system</span>
+          <p style="margin:.2rem 0 0">South-polar stereographic (Moon radius 1737.4&nbsp;km, an EPSG-style code). Reproject everything to ONE common grid so layers stack pixel-to-pixel.</p>
+        </div>
+      </div>
+      <div class="codewrap" style="margin-top:14px">
+        <div class="code-head"><span>codebase &middot; read any raster</span><span class="lib">rasterio</span><span class="lib">numpy</span><span class="lib">pdr</span></div>
+<pre><code># Reading any GeoTIFF (DFSAR Level-2, OHRC, DEM) — the workhorse
+import rasterio, numpy as np
+def read_geotiff(path):
+    with rasterio.open(path) as ds:
+        arr = ds.read(1).astype(np.float64)   # band 1 pixel values
+        return arr, ds.profile, ds.transform  # array, metadata, pixel&lt;-&gt;map mapping
+
+# Reading PDS4 (Planetary Data System v4) products (DFSAR/OHRC raw)
+import pdr                                     # pip install pdr (Planetary Data Reader)
+data  = pdr.read("ohrc_product.xml")
+image = data['IMAGE']                          # numpy array; data.metadata holds geometry</code></pre>
+      </div>
+    </section>
+
+    <!-- ============ PROBLEM 1 ============ -->
+    <section id="p1" class="glass" style="padding:28px 30px;margin-top:24px">
+      <div style="display:flex;align-items:center;gap:14px;margin-bottom:.6rem">
+        <span class="num-badge">1</span><h2 style="font-size:1.4rem;margin:0">Map PSRs &amp; doubly-shadowed craters</h2>
+      </div>
+      <div class="neu-inset" style="padding:14px 18px;margin-bottom:16px">
+        <strong>Definitions.</strong>
+        <ul class="tight">
+          <li><strong>PSR (Permanently Shadowed Region)</strong> = a floor that NEVER receives direct sunlight over a full year.</li>
+          <li><strong>Doubly-shadowed</strong> = inside a PSR, a smaller sub-crater receiving neither direct sun NOR secondary (scattered) wall-light &mdash; the coldest, most stable cold trap. Your targets.</li>
+        </ul>
+      </div>
+
+      <p class="sec-label">(A) Physics / Math core architecture</p>
+<pre class="diagram">DEM (Digital Elevation Model)
+        │
+        ▼
+[Solar ephemeris from SPICE]  +  [Horizon ray-tracing]
+   physics: a point is lit only if  Sun_elevation(t) &gt; horizon_angle(azimuth_of_Sun)
+        │
+        ▼  (integrate over 1 year of Sun positions)
+[Direct illumination fraction]  ──► PSR mask (illuminated time = 0)
+        │
+        ▼
+[Secondary illumination by radiosity / view factors]
+   physics: scattered flux  F_i = Σ_j  F_ij · albedo · F_j   (energy bouncing wall→floor)
+        │
+        ▼
+[Thermal energy balance]   ε σ T^4 = (1-A)·(F_direct + F_scattered) + Q_geo
+   physics: solve for max surface T; water-ice is stable where  T &lt; ~110 K
+        │
+        ▼
+[Doubly-shadowed mask] = PSR pixels with secondary flux ≈ 0  AND  T below cold-trap threshold</pre>
+
+      <div class="flow-card neu-inset">
+        <div class="flow-head">
+          <span class="sec-label" style="margin:0">Interactive flowchart — example run</span>
+          <div class="flow-ctrl">
+            <button onclick="pzZoom('p1',1.25)">zoom in</button>
+            <button onclick="pzZoom('p1',0.8)">zoom out</button>
+            <button onclick="pzReset('p1')">reset</button>
+          </div>
+        </div>
+        <div class="flow-stage" id="stage-p1">
+          <div class="mermaid">
+flowchart TD
+  A["DEM tile (Faustini, 5 m per px)"] --> B["Ray-trace horizon, 360 azimuths"]
+  B --> C{"Sun above horizon any time in 1 yr?"}
+  C -->|"never"| D["PSR floor pixel"]
+  C -->|"sometimes"| E["Sunlit - reject"]
+  D --> F["Add wall-scattered light (view factors)"]
+  F --> G{"flux near 0 and T under 110 K?"}
+  G -->|"yes"| H["Doubly-shadowed cold trap"]
+  G -->|"no"| I["Single-shadowed PSR"]
+          </div>
+        </div>
+        <p class="flow-hint">Mermaid diagram &middot; drag to pan &middot; scroll or buttons to zoom</p>
+      </div>
+
+      <p class="sec-label" style="margin-top:1rem">(B) ML/AI layer on top <span style="font-weight:500">(optional but recommended)</span></p>
+      <p style="margin:.2rem 0">A <strong>U-Net / CNN semantic-segmentation model</strong> on the OHRC image (contrast-stretched) auto-delineates crater rims and floors so you don't hand-digitize hundreds of sub-craters. The physics decides <em>which</em> shadows are permanent; the CNN decides <em>where the craters are</em>. CNN proposes candidate sub-craters &rarr; physics filters them to the truly doubly-shadowed, cold-trap ones.</p>
+
+      <p class="sec-label" style="margin-top:1rem">(C) Why this architecture</p>
+      <p style="margin:.2rem 0">Finding a permanently dark spot is really just a geometry problem, so we begin with a height map (DEM). Near the lunar south pole the Sun never climbs more than ~1.5&deg; above the horizon &mdash; it skims sideways around the sky &mdash; so even a modest crater rim can throw a shadow that <em>never</em> leaves the floor below it. For every floor point we look outward in all directions and find the tallest skyline (the "horizon"); if the Sun, across a whole year of positions, always sits lower than that horizon, light physically cannot land there &mdash; that is a PSR. We use a full year because the Sun's path wobbles with the seasons, and only points dark the <em>entire</em> year qualify. Then we go deeper: some tiny craters inside a PSR are shielded even from the faint glow that bounces off nearby sunlit walls. We model that bounced light with a radiosity ("view-factor") calculation, and close the loop with a simple heat-balance equation that turns "how much light arrives" into "how cold does it stay" &mdash; water-ice only survives below about 110&nbsp;K. The CNN is a labour-saver: it finds the craters so the physics can judge each one. The output &mdash; the doubly-shadowed, ultra-cold mask &mdash; is the bullseye everything downstream aims at.</p>
+
+      <div class="grid-cards grid-2" style="margin-top:1rem">
+        <div class="neu-inset" style="padding:14px 18px">
+          <p class="sec-label">(D) Data</p>
+          <ul class="tight">
+            <li><strong>In:</strong> DEM raster (meters), south-polar grid; solar ephemeris over 1 year (SPICE kernels); OHRC image (for the CNN).</li>
+            <li><strong>Out:</strong> <code>psr_mask.tif</code>, <code>doubly_shadowed_mask.tif</code>, <code>max_temperature.tif</code>.</li>
+          </ul>
+        </div>
+        <div class="neu-inset" style="padding:14px 18px">
+          <p class="sec-label">(E) Algorithm + parameters</p>
+          <ul class="tight">
+            <li>Azimuth step 1&deg;&ndash;2&deg;; time step 6&nbsp;h over &ge;1 synodic month (~29.5&nbsp;d), ideally a full year.</li>
+            <li>Cold-trap threshold: T&nbsp;&approx;&nbsp;110&nbsp;K; albedo A&nbsp;&approx;&nbsp;0.1&ndash;0.2; emissivity &epsilon;&nbsp;&approx;&nbsp;0.95.</li>
+          </ul>
+        </div>
+      </div>
+
+      <p class="sec-label" style="margin-top:1rem">(F) Code</p>
+      <div class="codewrap">
+        <div class="code-head"><span>codebase &middot; horizon &amp; PSR mask</span><span class="lib">numpy</span><span class="lib">spiceypy</span></div>
+<pre><code>import numpy as np
+def horizon_angles(dem, pixel_m, n_az=180):
+    ny, nx = dem.shape; az = np.linspace(0, 2*np.pi, n_az, endpoint=False)
+    horizon = np.zeros((n_az, ny, nx))
+    for k, a in enumerate(az):
+        dx, dy = np.cos(a), np.sin(a)
+        for r in range(1, max(ny, nx)):
+            xi=(np.arange(nx)[None,:]+r*dx).astype(int); yi=(np.arange(ny)[:,None]+r*dy).astype(int)
+            valid=(xi&gt;=0)&amp;(xi&lt;nx)&amp;(yi&gt;=0)&amp;(yi&lt;ny)
+            dz=np.where(valid, dem[np.clip(yi,0,ny-1),np.clip(xi,0,nx-1)]-dem, -1e9)
+            horizon[k]=np.maximum(horizon[k], np.arctan2(dz, r*pixel_m))
+    return horizon
+def psr_mask(dem, pixel_m, sun_elev, sun_az):
+    hor=horizon_angles(dem, pixel_m); n_az=hor.shape[0]; lit=np.zeros(dem.shape)
+    for el, az in zip(sun_elev, sun_az):
+        lit += (el &gt; hor[int((az%(2*np.pi))/(2*np.pi)*n_az)])
+    return lit == 0          # True = PSR</code></pre>
+      </div>
+    </section>
+
+    <!-- ============ PROBLEM 2 ============ -->
+    <section id="p2" class="glass" style="padding:28px 30px;margin-top:24px">
+      <div style="display:flex;align-items:center;gap:14px;margin-bottom:.6rem">
+        <span class="num-badge">2</span><h2 style="font-size:1.4rem;margin:0">Radar polarimetric ice detection <span class="lead" style="font-size:.9rem;font-weight:500">(the scientific core)</span></h2>
+      </div>
+
+      <p class="sec-label">(A) Physics / Math core architecture</p>
+<pre class="diagram">DFSAR Level-1 SLC (complex, hybrid-pol: E_H, E_V from circular transmit)
+        │
+        ▼
+[Multilook averaging]  physics: average |E|^2 to suppress speckle (coherent-noise) variance
+        │
+        ▼
+[Stokes parameters]   S1=&lt;|E_H|^2&gt;+&lt;|E_V|^2&gt;,  S2=&lt;|E_H|^2&gt;-&lt;|E_V|^2&gt;,
+                      S3=2Re&lt;E_H E_V*&gt;,        S4=-2Im&lt;E_H E_V*&gt;
+        │
+        ├──► CPR (Circular Polarization Ratio) = SC/OC = (S1-S4)/(S1+S4)
+        │        physics: &gt;1 means wave bounced internally (volume scatter, CBOE) — ice-like
+        ├──► DOP (Degree of Polarization) m = sqrt(S2^2+S3^2+S4^2)/S1
+        │        physics: high = orderly/coherent scatter (ice); low-randomness discriminator
+        └──► m-χ decomposition: χ = 0.5·arcsin(S4/(m·S1)) → odd/even/volume scatter type
+        │
+        ▼
+[Dual criterion]  CPR &gt; 1  AND  DOP &lt; 0.13   (inside doubly-shadowed mask) ──► ice candidate</pre>
+
+      <div class="flow-card neu-inset">
+        <div class="flow-head">
+          <span class="sec-label" style="margin:0">Interactive flowchart — example run</span>
+          <div class="flow-ctrl">
+            <button onclick="pzZoom('p2',1.25)">zoom in</button>
+            <button onclick="pzZoom('p2',0.8)">zoom out</button>
+            <button onclick="pzReset('p2')">reset</button>
+          </div>
+        </div>
+        <div class="flow-stage" id="stage-p2">
+          <div class="mermaid">
+flowchart TD
+  A["DFSAR L1 SLC: E_H, E_V"] --> B["Multilook 5x5 (despeckle)"]
+  B --> C["Stokes S1..S4"]
+  C --> D["CPR = (S1 - S4) / (S1 + S4)"]
+  C --> E["DOP = sqrt(S2sq + S3sq + S4sq) / S1"]
+  D --> F{"CPR over 1?"}
+  E --> G{"DOP under 0.13?"}
+  F --> H{"both true and inside cold trap?"}
+  G --> H
+  H -->|"yes: CPR 1.4, DOP 0.09"| I["Ice candidate"]
+  H -->|"no"| J["Rough rock - reject"]
+  I --> K["Random Forest: ice probability 0.87"]
+          </div>
+        </div>
+        <p class="flow-hint">Mermaid diagram &middot; drag to pan &middot; scroll or buttons to zoom</p>
+      </div>
+      <p style="margin:.6rem 0 0"><strong>The deep physics:</strong> ice is transparent and low-loss to radar, so the wave penetrates and undergoes <strong>CBOE (Coherent Backscatter Opposition Effect)</strong> &mdash; multiple internal paths interfere constructively in the backscatter direction, boosting same-sense circular return &rarr; CPR&nbsp;&gt;&nbsp;1.</p>
+
+      <p class="sec-label" style="margin-top:1rem">(B) ML/AI layer on top <span style="font-weight:500">(recommended — this is where ML earns its place)</span></p>
+      <p style="margin:.2rem 0">Feed the per-pixel physics features <strong>[CPR, DOP, m-&chi; angle, S1 backscatter, L-band/S-band ratio]</strong> into a <strong>supervised classifier (Random Forest or Support Vector Machine)</strong> trained on known "ice-like" versus rough-rock craters; or, with no labels, an <strong>unsupervised clustering (Gaussian Mixture Model / K-means)</strong> to find the ice cluster. Why on top, not instead: the fixed rule "CPR&gt;1 AND DOP&lt;0.13" is a hard threshold that misses borderline pixels and can't weigh features together &mdash; the classifier learns the <em>soft boundary</em> in the multi-dimensional feature cloud and outputs a calibrated <em>ice probability</em>.</p>
+
+      <p class="sec-label" style="margin-top:1rem">(C) Why this architecture</p>
+      <p style="margin:.2rem 0">Radar is the one instrument that can "feel" what's under the surface, because its radio waves push a few meters into the dry regolith before bouncing back &mdash; a camera only sees the top layer. Raw radar is grainy and sparkly (speckle), so the first step is to average neighbouring pixels (multilooking) to calm it down, or every later number is unreliable. We then distil the signal into four summary numbers (the Stokes parameters) describing the shape of the returned wave. From those we get two clues. The first, CPR, jumps high when the wave bounced around <em>inside</em> something rather than reflecting cleanly &mdash; buried ice does exactly that, because it's nearly transparent and lets the wave ricochet internally. The snag: jagged rock <em>also</em> pushes CPR high, causing false alarms. So we add DOP: ice scatters in an orderly, coherent way while rough rock scatters randomly, and DOP measures that orderliness. Requiring high CPR <em>and</em> low DOP together separates real ice from rubble. We then trust only detections <em>inside</em> the cold doubly-shadowed mask, because ice should sit in cold traps, not on warm slopes &mdash; that geographic check turns a suggestive number into a credible claim. Finally, because a single hard threshold is brittle, a trained classifier weighs all radar features at once and reports a probability, catching the borderline cases the rule would drop.</p>
+
+      <div class="grid-cards grid-2" style="margin-top:1rem">
+        <div class="neu-inset" style="padding:14px 18px">
+          <p class="sec-label">(D) Data</p>
+          <ul class="tight">
+            <li><strong>In:</strong> DFSAR Level-1 SLC hybrid-pol (E_H, E_V), L-band primarily; <code>doubly_shadowed_mask.tif</code>.</li>
+            <li><strong>Out:</strong> <code>CPR.tif</code>, <code>DOP.tif</code>, <code>ice_probability.tif</code>, <code>ice_candidate.tif</code>.</li>
+          </ul>
+        </div>
+        <div class="neu-inset" style="padding:14px 18px">
+          <p class="sec-label">(E) Algorithm + parameters</p>
+          <ul class="tight">
+            <li>Multilook window 3&times;3 to 7&times;7. Detection rule CPR&gt;1 &amp; DOP&lt;0.13 (tune DOP cutoff by histogram).</li>
+            <li>Validate CPR mapping on a known smooth patch (should read CPR&nbsp;&approx;&nbsp;0.3&ndash;0.5).</li>
+          </ul>
+        </div>
+      </div>
+
+      <p class="sec-label" style="margin-top:1rem">(F) Code</p>
+      <div class="codewrap">
+        <div class="code-head"><span>codebase &middot; Stokes &rarr; CPR / DOP</span><span class="lib">numpy</span><span class="lib">scipy</span></div>
+<pre><code>import numpy as np
+from scipy.ndimage import uniform_filter
+def stokes_params(EH, EV, w=5):
+    EH2=uniform_filter(np.abs(EH)**2,w); EV2=uniform_filter(np.abs(EV)**2,w)
+    cr = uniform_filter((EH*np.conj(EV)).real,w)+1j*uniform_filter((EH*np.conj(EV)).imag,w)
+    S1,S2,S3,S4 = EH2+EV2, EH2-EV2, 2*cr.real, -2*cr.imag
+    DOP=np.sqrt(S2**2+S3**2+S4**2)/np.maximum(S1,1e-12)
+    CPR=(S1-S4)/np.maximum(S1+S4,1e-12)
+    return dict(S1=S1, CPR=CPR, DOP=DOP)
+def ice_candidate(p, mask):  return (p['CPR']&gt;1.0)&amp;(p['DOP']&lt;0.13)&amp;mask</code></pre>
+      </div>
+    </section>
+
+    <!-- ============ PROBLEM 3 ============ -->
+    <section id="p3" class="glass" style="padding:28px 30px;margin-top:24px">
+      <div style="display:flex;align-items:center;gap:14px;margin-bottom:.6rem">
+        <span class="num-badge">3</span><h2 style="font-size:1.4rem;margin:0">Terrain &amp; hazard characterization <span class="lead" style="font-size:.9rem;font-weight:500">(OHRC)</span></h2>
+      </div>
+
+      <p class="sec-label">(A) Physics / Math core architecture</p>
+<pre class="diagram">OHRC image (0.25 m/pixel, DN = Digital Number)
+        │
+        ├──► [Shape-from-shading / photoclinometry]
+        │       physics: image-irradiance equation  I = albedo · R(surface normal, Sun, view)
+        │       invert the Hapke/Lommel-Seeliger reflectance R → per-pixel slope → local DEM
+        ├──► [Boulder height from shadows]   physics: h = L · tan(Sun_elevation)
+        └──► [Roughness]   math: RMS height in a window; Hurst/fractal exponent
+        │
+        ▼
+[Slope map]  slope = arctan(|∇DEM|)   +   [Boulder map]   +   [Roughness map]
+        │
+        ▼
+[Hazard cost layer]  normalized 0–1 (steep + bouldery + rough = high cost)</pre>
+
+      <div class="flow-card neu-inset">
+        <div class="flow-head">
+          <span class="sec-label" style="margin:0">Interactive flowchart — example run</span>
+          <div class="flow-ctrl">
+            <button onclick="pzZoom('p3',1.25)">zoom in</button>
+            <button onclick="pzZoom('p3',0.8)">zoom out</button>
+            <button onclick="pzReset('p3')">reset</button>
+          </div>
+        </div>
+        <div class="flow-stage" id="stage-p3">
+          <div class="mermaid">
+flowchart TD
+  A["OHRC image 0.25 m per px"] --> B["Shape-from-shading"]
+  B --> C["Local DEM and slope"]
+  A --> D["Shadow length L, Sun elev 8 deg"]
+  D --> E["Boulder height h = L x tan(elev)"]
+  A --> F["RMS roughness in 5 m window"]
+  C --> G["Hazard cost map 0 to 1"]
+  E --> G
+  F --> G
+  G --> H{"slope under 10 deg and few boulders?"}
+  H -->|"yes"| I["Safe patch"]
+  H -->|"no"| J["Hazardous - avoid"]
+          </div>
+        </div>
+        <p class="flow-hint">Mermaid diagram &middot; drag to pan &middot; scroll or buttons to zoom</p>
+      </div>
+
+      <p class="sec-label" style="margin-top:1rem">(B) ML/AI layer on top <span style="font-weight:500">(recommended for boulders)</span></p>
+      <p style="margin:.2rem 0">A <strong>CNN object detector (YOLO/nn-Unet or Mask R-CNN)</strong> trained to find boulders directly in OHRC imagery, replacing fragile shadow-thresholding when lighting is awkward. Why on top: the shadow-length physics gives boulder <em>heights</em> (great for hazard sizing) but struggles in cluttered scenes; the detector reliably <em>locates</em> boulders, and you still apply the h&nbsp;=&nbsp;L&middot;tan(&theta;) physics on each detection to size it. ML finds them, physics measures them.</p>
+
+      <p class="sec-label" style="margin-top:1rem">(C) Why this architecture</p>
+      <p style="margin:.2rem 0">The lander and rover don't care about ice yet &mdash; they care about not tipping over or hitting a rock, and that is decided by the <em>shape</em> of the ground. A single camera image doesn't directly give shape, but the brightness of each pixel depends on how the surface tilts toward the Sun, so we run that backwards (shape-from-shading): brighter-than-expected means the slope faces the Sun, darker means it faces away, and from that whole pattern we reconstruct a fine height map. Rocks betray themselves through their shadows &mdash; a long shadow under a low Sun means a tall boulder &mdash; so we measure shadow length and convert it to height with simple trigonometry. We also measure how "bumpy" each patch is (root-mean-square height) because fine roughness still threatens wheels even without big boulders. All three &mdash; steepness, boulders, bumpiness &mdash; blend into one "hazard cost" map where high means dangerous. The CNN is added because picking out boulders by shadow alone fails when lighting is messy; the network spots them robustly, then we still use the shadow trigonometry to size each one.</p>
+
+      <div class="grid-cards grid-2" style="margin-top:1rem">
+        <div class="neu-inset" style="padding:14px 18px">
+          <p class="sec-label">(D) Data</p>
+          <ul class="tight">
+            <li><strong>In:</strong> OHRC image + geometry label (Sun azimuth/elevation).</li>
+            <li><strong>Out:</strong> <code>slope.tif</code>, <code>roughness.tif</code>, <code>boulder_map.tif</code>, <code>hazard_cost.tif</code>.</li>
+          </ul>
+        </div>
+        <div class="neu-inset" style="padding:14px 18px">
+          <p class="sec-label">(E) Algorithm + parameters</p>
+          <ul class="tight">
+            <li>Rover slope limit &lt; 15&ndash;20&deg;; landing-pad slope &lt; 10&deg;. Flag boulders taller than ~0.3&ndash;0.5&nbsp;m.</li>
+            <li>Roughness window &approx; 5&nbsp;m. Photometric model: Hapke (rigorous) or Lommel-Seeliger (simple).</li>
+          </ul>
+        </div>
+      </div>
+
+      <p class="sec-label" style="margin-top:1rem">(F) Code</p>
+      <div class="codewrap">
+        <div class="code-head"><span>codebase &middot; slope, roughness, boulders</span><span class="lib">numpy</span><span class="lib">scipy</span><span class="lib">scikit-image</span></div>
+<pre><code>import numpy as np
+from scipy.ndimage import gaussian_filter
+from skimage import measure
+def slope_deg(dem, pix):
+    dy,dx=np.gradient(dem,pix); return np.degrees(np.arctan(np.hypot(dx,dy)))
+def roughness(dem, w=5):
+    m=gaussian_filter(dem,w); return np.sqrt(gaussian_filter((dem-m)**2,w))
+def boulders(img, sun_elev, pix, thr=None):
+    thr=thr or np.percentile(img,5); lbl=measure.label(img&lt;thr)
+    return [dict(yx=r.centroid, h=r.major_axis_length*pix*np.tan(np.radians(sun_elev)))
+            for r in measure.regionprops(lbl)]</code></pre>
+      </div>
+    </section>
+
+    <!-- ============ PROBLEM 4 ============ -->
+    <section id="p4" class="glass" style="padding:28px 30px;margin-top:24px">
+      <div style="display:flex;align-items:center;gap:14px;margin-bottom:.6rem">
+        <span class="num-badge">4</span><h2 style="font-size:1.4rem;margin:0">Landing site selection <span class="lead" style="font-size:.9rem;font-weight:500">(multi-criteria optimization)</span></h2>
+      </div>
+
+      <p class="sec-label">(A) Physics / Math core architecture</p>
+<pre class="diagram">Layers (common grid): ice_probability, hazard_cost, illumination, distance_to_ice
+        │
+        ▼
+[MCDA weighted overlay]
+   math:  S = Σ_i  w_i · normalized_layer_i ,   weights w_i from AHP (Analytic Hierarchy Process)
+        │
+        ▼
+[Hard constraints]  slope &lt; 10°  AND  flat circular patch radius ≥ lander footprint
+        │
+        ▼
+[Multi-objective optimization]  (optional NSGA-II: trade safety vs proximity vs power on a
+   Pareto front)  ──► best landing patch (latitude, longitude, polygon)</pre>
+
+      <div class="flow-card neu-inset">
+        <div class="flow-head">
+          <span class="sec-label" style="margin:0">Interactive flowchart — example run</span>
+          <div class="flow-ctrl">
+            <button onclick="pzZoom('p4',1.25)">zoom in</button>
+            <button onclick="pzZoom('p4',0.8)">zoom out</button>
+            <button onclick="pzReset('p4')">reset</button>
+          </div>
+        </div>
+        <div class="flow-stage" id="stage-p4">
+          <div class="mermaid">
+flowchart TD
+  A["ice_probability"] --> S["Weighted overlay (AHP)"]
+  B["hazard_cost"] --> S
+  C["illumination"] --> S
+  D["distance to ice"] --> S
+  S --> E{"flat, slope under 10 deg, fits lander?"}
+  E -->|"no"| F["Reject patch"]
+  E -->|"yes"| G["Score = 0.5 safe + 0.2 power + 0.3 near"]
+  G --> H["Pareto pick: best rim site"]
+  H --> I["Land on lit rim, rover into dark trap"]
+          </div>
+        </div>
+        <p class="flow-hint">Mermaid diagram &middot; drag to pan &middot; scroll or buttons to zoom</p>
+      </div>
+
+      <p class="sec-label" style="margin-top:1rem">(B) ML/AI layer on top <span style="font-weight:500">(optional — math usually suffices here)</span></p>
+      <p style="margin:.2rem 0">This problem is fundamentally <strong>mathematical optimization</strong>, not pattern recognition, so ML is <em>optional</em>. If you want it: a <strong>learning-to-rank or Bayesian-optimization</strong> loop can tune the criterion weights from expert feedback instead of fixing them by hand. But for a 30-hour hackathon, AHP-weighted overlay + a Pareto (NSGA-II) sweep is the defensible, transparent choice &mdash; keep ML out unless you can justify it.</p>
+
+      <p class="sec-label" style="margin-top:1rem">(C) Why this architecture</p>
+      <p style="margin:.2rem 0">Choosing where to land is a compromise between things that pull in opposite directions: we want to be close to the ice, on ground that is flat and safe, and somewhere that still catches enough sunlight to keep the lander powered and warm &mdash; and the safest flat spot is usually <em>not</em> the icy crater floor itself. So we line up each desire as its own map (nearness to ice, low hazard, good sunlight), put them on the same 0-to-1 scale, and add them up with weights that say how much each desire matters; AHP is just a disciplined way to set those weights by comparing the goals two at a time. On top of the score we enforce non-negotiable rules &mdash; the patch must be genuinely flat and big enough for the lander's legs &mdash; by throwing out any spot that fails. Because no single spot is best at everything, an optional Pareto sweep shows the family of "you can't do better on one goal without sacrificing another" options, and we pick from that. The key design decision: <strong>land on the safe, partly-lit rim and send the rover down into the dark trap</strong> &mdash; don't try to land in the cold shadow.</p>
+
+      <div class="grid-cards grid-2" style="margin-top:1rem">
+        <div class="neu-inset" style="padding:14px 18px">
+          <p class="sec-label">(D) Data</p>
+          <ul class="tight">
+            <li><strong>In:</strong> <code>ice_probability.tif</code>, <code>hazard_cost.tif</code>, <code>illumination.tif</code>, <code>doubly_shadowed_mask.tif</code>.</li>
+            <li><strong>Out:</strong> <code>suitability.tif</code>, <code>landing_site.json</code> (coordinates + footprint polygon).</li>
+          </ul>
+        </div>
+        <div class="neu-inset" style="padding:14px 18px">
+          <p class="sec-label">(E) Algorithm + parameters</p>
+          <ul class="tight">
+            <li>Example weights: safety 0.5, power 0.2, proximity 0.3 (justify yours). Lander radius 5&ndash;10&nbsp;m.</li>
+          </ul>
+        </div>
+      </div>
+
+      <p class="sec-label" style="margin-top:1rem">(F) Code</p>
+      <div class="codewrap">
+        <div class="code-head"><span>codebase &middot; suitability overlay</span><span class="lib">numpy</span><span class="lib">scipy</span></div>
+<pre><code>import numpy as np
+from scipy.ndimage import minimum_filter, distance_transform_edt
+def norm(a): a=np.nan_to_num(a); return (a-a.min())/(a.ptp()+1e-12)
+def suitability(hazard, illum, ice_mask, slope, pix, R=8, w=(0.5,0.2,0.3)):
+    dist=distance_transform_edt(~ice_mask)*pix
+    S=w[0]*(1-norm(hazard))+w[1]*norm(illum)+w[2]*(1-norm(dist))
+    r=int(R/pix); flat=minimum_filter((slope&lt;10).astype(float),2*r+1)&gt;0.99
+    S[~flat]=-1; return S      # argmax(S) -&gt; best pixel -&gt; map coords via transform</code></pre>
+      </div>
+    </section>
+
+    <!-- ============ PROBLEM 5 ============ -->
+    <section id="p5" class="glass" style="padding:28px 30px;margin-top:24px">
+      <div style="display:flex;align-items:center;gap:14px;margin-bottom:.6rem">
+        <span class="num-badge">5</span><h2 style="font-size:1.4rem;margin:0">Rover traverse planning <span class="lead" style="font-size:.9rem;font-weight:500">(graph search + energy physics)</span></h2>
+      </div>
+
+      <p class="sec-label">(A) Physics / Math core architecture</p>
+<pre class="diagram">Start = landing site         Goal = ice target in doubly-shadowed crater
+        │
+        ▼
+[Energy-physics cost field]  per step:
+   E = m·g_moon·sin(slope)·ds   (climb work)  +  C_roll·m·g_moon·ds  (rolling resistance)
+       +  P_shadow·dt           (battery drain & heater load while in shadow, no solar charge)
+   impassable if slope &gt; slope_max (≈20°)  → cost = ∞
+        │
+        ▼
+[A* / A* / Dijkstra shortest-path on 8-connected grid]  math: minimize Σ edge costs
+        │
+        ▼
+[Post-checks]  turn radius, max segment slope, total energy ≤ battery budget ──► waypoints</pre>
+
+      <div class="flow-card neu-inset">
+        <div class="flow-head">
+          <span class="sec-label" style="margin:0">Interactive flowchart — example run</span>
+          <div class="flow-ctrl">
+            <button onclick="pzZoom('p5',1.25)">zoom in</button>
+            <button onclick="pzZoom('p5',0.8)">zoom out</button>
+            <button onclick="pzReset('p5')">reset</button>
+          </div>
+        </div>
+        <div class="flow-stage" id="stage-p5">
+          <div class="mermaid">
+flowchart TD
+  A["Landing site (start)"] --> B["Build energy cost field"]
+  B --> C["climb + rolling + shadow penalty"]
+  C --> D{"slope over 20 deg?"}
+  D -->|"yes"| E["Wall - impassable"]
+  D -->|"no"| F["Passable cost cell"]
+  F --> G["A-star shortest path to ice"]
+  G --> H{"energy within battery budget?"}
+  H -->|"yes"| I["Traverse path, e.g. 1.8 km"]
+  H -->|"no"| J["Re-route via lit corridor"]
+          </div>
+        </div>
+        <p class="flow-hint">Mermaid diagram &middot; drag to pan &middot; scroll or buttons to zoom</p>
+      </div>
+
+      <p class="sec-label" style="margin-top:1rem">(B) ML/AI layer on top <span style="font-weight:500">(optional)</span></p>
+      <p style="margin:.2rem 0">A <strong>Reinforcement Learning (RL) policy</strong> can learn a traverse strategy under uncertainty (slipping on slopes, unknown obstacle cost), or a small CNN can predict a <strong>learned traversability cost</strong> from raw imagery to feed the same A* search. Why optional: classic A* on a physics-based cost map is provably optimal and fully explainable, which judges trust; RL only pays off if you're modeling <em>uncertainty</em> or <em>wheel-slip dynamics</em> you can't write as a fixed cost. Default to A*; mention RL as an extension.</p>
+
+      <p class="sec-label" style="margin-top:1rem">(C) Why this architecture</p>
+      <p style="margin:.2rem 0">Getting the rover to the ice is a shortest-path problem, but "shortest" doesn't mean fewest meters &mdash; it means least <em>cost</em>, where cost is dominated by physics: climbing a slope burns energy proportional to how steep it is, rough ground adds rolling resistance, and every minute spent in the freezing shadow drains the battery and heaters with no sunlight to recharge. So we first paint the whole area with a cost-per-step that adds up these energy terms, and we mark anything steeper than the rover can safely climb as a wall it must go around. Then a standard pathfinding algorithm (A*) threads the cheapest route from the landing site to the ice through that cost field &mdash; A* is just A* / Dijkstra made faster by aiming roughly toward the goal. Afterwards we sanity-check the path against the real rover: can it actually make those turns, is any single segment too steep, and does the total energy fit inside the battery before it must return to sunlight? The optional RL layer matters only if we want the rover to <em>learn</em> how to handle slipping and uncertainty rather than follow a precomputed line.</p>
+
+      <div class="grid-cards grid-2" style="margin-top:1rem">
+        <div class="neu-inset" style="padding:14px 18px">
+          <p class="sec-label">(D) Data</p>
+          <ul class="tight">
+            <li><strong>In:</strong> <code>slope.tif</code>, <code>hazard_cost.tif</code>, <code>illumination.tif</code> (for shadow penalty), start &amp; goal.</li>
+            <li><strong>Out:</strong> <code>path.geojson</code>, total distance, estimated energy/time, max slope along route.</li>
+          </ul>
+        </div>
+        <div class="neu-inset" style="padding:14px 18px">
+          <p class="sec-label">(E) Algorithm + parameters</p>
+          <ul class="tight">
+            <li>Slope max 20&deg;; lunar gravity g_moon&nbsp;&approx;&nbsp;1.62&nbsp;m/s&sup2;; rolling coefficient C_roll&nbsp;&approx;&nbsp;0.05&ndash;0.1.</li>
+          </ul>
+        </div>
+      </div>
+
+      <p class="sec-label" style="margin-top:1rem">(F) Code</p>
+      <div class="codewrap">
+        <div class="code-head"><span>codebase &middot; cost field + A* route</span><span class="lib">numpy</span><span class="lib">scikit-image</span></div>
+<pre><code>import numpy as np
+from skimage.graph import route_through_array   # built-in A* / Dijkstra/MCP (Minimum Cost Path)
+def cost_field(slope, hazard, shadow, slope_max=20):
+    c = 1 + 3*hazard + 2*shadow + (slope/slope_max)**2
+    c[slope &gt; slope_max] = np.inf
+    return c
+def plan(slope, hazard, shadow, start, goal):
+    path, total = route_through_array(cost_field(slope,hazard,shadow), start, goal,
+                                      fully_connected=True)
+    return path, total</code></pre>
+      </div>
+    </section>
+
+    <!-- ============ PROBLEM 6 ============ -->
+    <section id="p6" class="glass" style="padding:28px 30px;margin-top:24px">
+      <div style="display:flex;align-items:center;gap:14px;margin-bottom:.6rem">
+        <span class="num-badge">6</span><h2 style="font-size:1.4rem;margin:0">Subsurface ice volume estimation <span class="lead" style="font-size:.9rem;font-weight:500">(top ~5 m)</span></h2>
+      </div>
+
+      <p class="sec-label">(A) Physics / Math core architecture</p>
+<pre class="diagram">DFSAR L-band backscatter (sigma-zero) + CPR over target floor
+        │
+        ▼
+[Penetration / skin depth]   δ ≈ λ / (2π·sqrt(ε')·tanδ_loss)
+   physics: how deep L-band radar actually senses; ice is low-loss → several meters
+        │
+        ▼
+[Dielectric mixing inversion — CRIM (Complex Refractive Index Mixing)]
+   physics: sqrt(ε_mix) = (1-f)·sqrt(ε_regolith) + f·sqrt(ε_ice)
+   invert measured ε_mix → ice volume fraction  f_ice  per pixel
+        │
+        ▼
+[Volume integral]   V = Σ_pixels  f_ice · A_pixel · d ,   d = min(δ, 5 m)
+        │
+        ▼
+[Uncertainty propagation]  vary ε_ice, ε_regolith, loss tangent, depth → LOW / BEST / HIGH range</pre>
+
+      <div class="flow-card neu-inset">
+        <div class="flow-head">
+          <span class="sec-label" style="margin:0">Interactive flowchart — example run</span>
+          <div class="flow-ctrl">
+            <button onclick="pzZoom('p6',1.25)">zoom in</button>
+            <button onclick="pzZoom('p6',0.8)">zoom out</button>
+            <button onclick="pzReset('p6')">reset</button>
+          </div>
+        </div>
+        <div class="flow-stage" id="stage-p6">
+          <div class="mermaid">
+flowchart TD
+  A["DFSAR L-band sigma0 + CPR"] --> B["Skin depth d = lambda / (2 pi sqrt(eps) tan_loss)"]
+  B --> C["Sample depth = min(d, 5 m)"]
+  A --> D["Effective dielectric eps_mix"]
+  D --> E["CRIM invert: f_ice per pixel"]
+  C --> F["Volume V = sum of f_ice x area x depth"]
+  E --> F
+  F --> G["Bayesian MCMC: LOW / BEST / HIGH"]
+  G --> H["e.g. 1.2 to 2.6 million cubic m"]
+          </div>
+        </div>
+        <p class="flow-hint">Mermaid diagram &middot; drag to pan &middot; scroll or buttons to zoom</p>
+      </div>
+
+      <p class="sec-label" style="margin-top:1rem">(B) ML/AI layer on top <span style="font-weight:500">(optional, for honest uncertainty)</span></p>
+      <p style="margin:.2rem 0">A <strong>Gaussian Process (GP) regression</strong> or <strong>Bayesian MCMC (Markov Chain Monte Carlo) inversion</strong> maps radar features &rarr; ice fraction <em>with a full uncertainty band</em> instead of one deterministic number. Why on top: the physics inversion gives a point estimate, but the inputs (dielectric constants, loss tangent) are genuinely uncertain; a Bayesian layer turns that into a credible <em>posterior range</em>, exactly what scores "scientific robustness." Use it to produce the LOW/BEST/HIGH numbers rigorously rather than by hand.</p>
+
+      <p class="sec-label" style="margin-top:1rem">(C) Why this architecture</p>
+      <p style="margin:.2rem 0">The final question is "how much ice?", and answering it honestly means first asking "how deep can the radar even see?" Radar fades as it travels through material, and the depth at which it fades to nothing (the skin depth) depends on how lossy the material is &mdash; dry regolith and especially ice are low-loss, which is the physical reason L-band can probe a few meters and why the "top 5&nbsp;m" claim is reasonable. Next we use the fact that ice and rock bend radio waves by different amounts (different dielectric constants): a pixel that's part ice and part regolith behaves like a predictable blend of the two, so by reading the effective dielectric value off the radar we can back out what <em>fraction</em> of each pixel is ice. Multiply that fraction by the pixel's ground area and by the depth the radar sampled, add it up over every ice pixel, and you get a volume. The crucial discipline is admitting uncertainty: we don't know the exact dielectric constants, so instead of one confident number we report a low/best/high range, and the optional Bayesian layer makes that range rigorous. Stating every assumption out loud is what makes the estimate trustworthy instead of a number pulled from the air.</p>
+
+      <div class="grid-cards grid-2" style="margin-top:1rem">
+        <div class="neu-inset" style="padding:14px 18px">
+          <p class="sec-label">(D) Data</p>
+          <ul class="tight">
+            <li><strong>In:</strong> DFSAR L-band &sigma;&#8304; + CPR, <code>ice_candidate.tif</code> (where to integrate).</li>
+            <li><strong>Out:</strong> <code>ice_fraction.tif</code>, <code>volume_report.json</code> (LOW/BEST/HIGH + every assumption listed).</li>
+          </ul>
+        </div>
+        <div class="neu-inset" style="padding:14px 18px">
+          <p class="sec-label">(E) Algorithm + parameters</p>
+          <ul class="tight">
+            <li>&epsilon;_ice&nbsp;&approx;&nbsp;3.15, &epsilon;_regolith&nbsp;&approx;&nbsp;2.7, dry-regolith loss tangent&nbsp;&approx;&nbsp;0.005&ndash;0.01, sampling depth &le; 5&nbsp;m.</li>
+          </ul>
+        </div>
+      </div>
+
+      <p class="sec-label" style="margin-top:1rem">(F) Code</p>
+      <div class="codewrap">
+        <div class="code-head"><span>codebase &middot; skin depth + CRIM volume</span><span class="lib">numpy</span></div>
+<pre><code>import numpy as np
+def skin_depth(lam=0.24, eps=2.8, loss_tan=0.007):
+    return lam/(2*np.pi*np.sqrt(eps)*loss_tan)
+def ice_fraction_CRIM(eps_mix, eps_reg=2.7, eps_ice=3.15):   # CRIM inversion
+    return np.clip((np.sqrt(eps_mix)-np.sqrt(eps_reg))/(np.sqrt(eps_ice)-np.sqrt(eps_reg)),0,1)
+def ice_volume(f_ice, ice_mask, pix, depth=5.0):
+    d=min(depth, skin_depth()); return np.nansum(f_ice[ice_mask])*pix**2*d   # cubic meters</code></pre>
+      </div>
+    </section>
+
+    <hr class="soft">
+
+    <!-- ORCHESTRATION -->
+    <section id="orch" class="glass" style="padding:26px 28px">
+      <h2 style="font-size:1.3rem;margin:0 0 .8rem">End-to-end orchestration</h2>
+      <div class="codewrap">
+        <div class="code-head"><span>codebase &middot; pipeline of scripts</span><span class="lib">rasterio</span></div>
+<pre class="diagram">1_psr.py        DEM            -&gt; psr_mask.tif, doubly_shadowed_mask.tif
+2_radar.py      DFSAR SLC      -&gt; CPR.tif, DOP.tif, ice_candidate.tif
+3_terrain.py    OHRC           -&gt; slope.tif, hazard_cost.tif, boulder_map.tif
+4_landing.py    (1,2,3 layers) -&gt; suitability.tif, landing_site.json
+5_traverse.py   (3,1 layers)   -&gt; path.geojson
+6_volume.py     DFSAR + (2)    -&gt; ice_fraction.tif, volume_report.json</pre>
+      </div>
+      <p class="lead" style="margin:.9rem 0 0">Keep every layer on the SAME south-polar stereographic grid (reproject once with <code>rasterio.warp.reproject</code>). Each script reads GeoTIFFs, runs its physics (+ optional ML/AI), writes GeoTIFFs. Final deliverable = a notebook stacking all layers into the mission-plan figure.</p>
+    </section>
+
+    <!-- DATA SOURCES -->
+    <section id="data" class="glass" style="padding:26px 28px;margin-top:20px">
+      <h2 style="font-size:1.3rem;margin:0 0 .2rem">Where to download the datasets</h2>
+      <p class="lead" style="margin:.1rem 0 1rem">Verified June 2026.</p>
+      <table>
+        <thead><tr><th>Dataset</th><th>Link</th><th>What / how to get it</th></tr></thead>
+        <tbody>
+          <tr><td><strong>DFSAR + OHRC primary archive</strong> (PRADAN, ISSDC)</td><td><a href="https://pradan.issdc.gov.in/ch2/" target="_blank">pradan.issdc.gov.in/ch2</a></td><td>Official Chandrayaan-2 archive. Free registration. DFSAR: <em>Other Downloads &rarr; DFSAR &rarr; <code>SARLTA.tar</code></em>. OHRC: <em>Other Downloads &rarr; OHR &rarr; <code>OHR.zip</code></em>. Each unzips into <code>data/</code> (raw, calibrated, derived), <code>geometry/</code>, <code>browse/</code>, plus the SIS document describing the format.</td></tr>
+          <tr><td><strong>Chandrayaan-2 Map Browse / Data Explorer</strong></td><td><a href="https://chmapbrowse.issdc.gov.in/" target="_blank">chmapbrowse.issdc.gov.in</a></td><td>Map-based way to find &amp; download specific DFSAR/OHRC scenes over the south pole &mdash; easier for picking a tile over a named crater (Faustini, Shackleton).</td></tr>
+          <tr><td><strong>ISSDC Chandrayaan-2 landing page</strong></td><td><a href="https://www.issdc.gov.in/chandrayaan2.html" target="_blank">issdc.gov.in/chandrayaan2</a></td><td>Mission overview + entry point to all instrument archives and documents.</td></tr>
+          <tr><td><strong>Chandrayaan-2 SPICE kernels</strong> (geometry/ephemeris)</td><td><a href="https://pradan.issdc.gov.in/pradan/" target="_blank">pradan.issdc.gov.in/pradan</a></td><td>Spacecraft + solar geometry kernels for the illumination model (Problem 1). Load with <code>spiceypy</code>.</td></tr>
+          <tr><td><strong>NAIF generic SPICE kernels</strong> (Sun/Moon ephemeris)</td><td><a href="https://naif.jpl.nasa.gov/naif/data.html" target="_blank">naif.jpl.nasa.gov/naif/data</a></td><td>Generic kernels (planetary ephemeris <code>de</code> SPK, leapseconds, Moon frame) needed alongside the mission kernels.</td></tr>
+          <tr><td><strong>LOLA lunar DEM</strong> (PDS Geosciences Node)</td><td><a href="https://pdsgeosciences.wustl.edu/" target="_blank">pdsgeosciences.wustl.edu</a></td><td>Lunar Orbiter Laser Altimeter topography &mdash; a ready-made DEM if you don't build one from OHRC. Search "LOLA LDEM".</td></tr>
+          <tr><td><strong>High-resolution south-polar DEMs</strong> (NASA GSFC PGDA)</td><td><a href="https://pgda.gsfc.nasa.gov/" target="_blank">pgda.gsfc.nasa.gov</a></td><td>LOLA + SELENE-merged and site-specific polar DEMs (Shackleton, etc.) at finer resolution &mdash; ideal for the illumination model.</td></tr>
+          <tr><td><strong>LROC QuickMap</strong> (context / cross-check)</td><td><a href="https://quickmap.lroc.asu.edu/" target="_blank">quickmap.lroc.asu.edu</a></td><td>Browser GIS for sanity-checking crater locations, illumination, and existing PSR layers (not Chandrayaan-2, but great for validation).</td></tr>
+          <tr><td><strong>SIH problem-statement PDF</strong></td><td><a href="https://vedas.sac.gov.in/static/pdf/SIH_2024/SIH1732_CH2_PS.pdf" target="_blank">vedas.sac.gov.in &hellip; SIH1732</a></td><td>ISRO/SAC note that itself documents how to pull OHRC from PRADAN &mdash; useful reference.</td></tr>
+        </tbody>
+      </table>
+      <div class="neu-inset callout" style="padding:14px 18px;margin-top:14px">
+        <strong>Access notes.</strong> PRADAN needs a free email-verified account. Polar-night OHRC scenes are dark &mdash; use the <code>browse/</code> previews to pick scenes with usable secondary illumination, or lean on DFSAR + DEM where optical fails. Always check the SIS document in each archive for the exact byte layout before writing your reader.
+      </div>
+    </section>
+
+    <!-- LIBRARIES + JUDGES -->
+    <section id="libs" class="glass" style="padding:26px 28px;margin-top:20px">
+      <h2 style="font-size:1.3rem;margin:0 0 .6rem">Libraries</h2>
+      <div class="codewrap">
+        <div class="code-head"><span>codebase &middot; environment</span><span class="lib">pip install</span></div>
+<pre><code>rasterio gdal pdr pvl spiceypy numpy scipy scikit-image scikit-learn networkx matplotlib
+richdem torch (for CNN/U-Net/YOLO/nn-Unet/nn-Unet, optional)</code></pre>
+      </div>
+    </section>
+
+    <footer style="text-align:center;margin-top:30px;color:var(--ink-soft);font-size:.85rem">
+      Chandrayaan-2 DFSAR + OHRC &mdash; Subsurface Ice Detection Architecture / Mentorship Document
+    </footer>
+  </main>
+
+  <!-- ===================== RIGHT SIDE PANEL ===================== -->
+  <aside class="side side-right glass qref">
+    <h4>Quick reference</h4>
+    <span style="font-size:.8rem;color:var(--ink-soft)">Ice-detection criterion</span>
+    <span class="crit">CPR &gt; 1  AND  DOP &lt; 0.13</span>
+
+    <h4>Key parameters</h4>
+    <div class="row"><span>Cold-trap T</span><span>&lt; 110 K</span></div>
+    <div class="row"><span>L-band &lambda;</span><span>~24 cm</span></div>
+    <div class="row"><span>Multilook</span><span>3&times;3–7&times;7</span></div>
+    <div class="row"><span>Pad slope</span><span>&lt; 10&deg;</span></div>
+    <div class="row"><span>Rover slope</span><span>&lt; 20&deg;</span></div>
+    <div class="row"><span>&epsilon;_ice</span><span>3.15</span></div>
+    <div class="row"><span>&epsilon;_regolith</span><span>2.7</span></div>
+    <div class="row"><span>Sample depth</span><span>&le; 5 m</span></div>
+
+    <h4 style="margin-top:1rem">Data flow</h4>
+    <div style="font-family:'JetBrains Mono',monospace;font-size:.74rem;color:var(--ink-soft);line-height:1.7">
+      1 &rarr; mask<br>2 &rarr; ice prob<br>3 &rarr; hazard<br>(1+2+3) &rarr; 4 site<br>4 &rarr; 5 path<br>2 &rarr; 6 volume
+    </div>
+
+    <h4 style="margin-top:1rem">Get the data</h4>
+    <a href="https://pradan.issdc.gov.in/ch2/" target="_blank" style="font-size:.82rem">PRADAN (DFSAR/OHRC)</a>
+    <a href="#data" style="font-size:.82rem;border-bottom:none">All dataset links &rarr;</a>
+  </aside>
+
+</div>
+
+<!-- ===================== BOTTOM ACCESS DOCK ===================== -->
+<nav class="dock glass-strong">
+  <a href="#top"><span class="chip">Top</span></a>
+  <a href="#p1"><span class="chip num">1</span></a>
+  <a href="#p2"><span class="chip num">2</span></a>
+  <a href="#p3"><span class="chip num">3</span></a>
+  <a href="#p4"><span class="chip num">4</span></a>
+  <a href="#p5"><span class="chip num">5</span></a>
+  <a href="#p6"><span class="chip num">6</span></a>
+  <a href="#data"><span class="chip">Datasets</span></a>
+  <a href="#libs"><span class="chip">Libraries</span></a>
+</nav>
+
+<script>
+  // scrollspy: highlight active section in the left nav
+  const navLinks = [...document.querySelectorAll('.nav a')];
+  const map = new Map(navLinks.map(a => [a.getAttribute('href').slice(1), a]));
+  const obs = new IntersectionObserver((entries) => {
+    entries.forEach(e => {
+      if (e.isIntersecting) {
+        navLinks.forEach(a => a.classList.remove('active'));
+        const link = map.get(e.target.id);
+        if (link) link.classList.add('active');
+      }
+    });
+  }, { rootMargin: '-20% 0px -70% 0px', threshold: 0 });
+  document.querySelectorAll('main section[id], header[id]').forEach(s => obs.observe(s));
+</script>
+
+<!-- Mermaid (interactive flowcharts) + pan-zoom -->
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+<script src="https://unpkg.com/panzoom@9.4.0/dist/panzoom.min.js"></script>
+<script>
+  const PZ = {};
+  const STAGES = ['p1','p2','p3','p4','p5','p6'];
+
+  function attachPanzoom(){
+    STAGES.forEach(id => {
+      const el = document.querySelector('#stage-' + id + ' .mermaid');
+      if (el && window.panzoom){
+        PZ[id] = panzoom(el, { minZoom:0.3, maxZoom:6, bounds:false, zoomDoubleClickSpeed:1, smoothScroll:false });
+      }
+    });
+  }
+  function pzZoom(id, f){
+    const p = PZ[id], s = document.getElementById('stage-' + id);
+    if (!p || !s) return;
+    const r = s.getBoundingClientRect();
+    p.smoothZoom(r.left + r.width/2, r.top + r.height/2, f);
+  }
+  function pzReset(id){
+    const p = PZ[id];
+    if (!p) return;
+    p.zoomAbs(0, 0, 1);
+    p.moveTo(0, 0);
+  }
+
+  if (window.mermaid){
+    mermaid.initialize({
+      startOnLoad: false,
+      securityLevel: 'loose',
+      theme: 'base',
+      themeVariables: {
+        fontFamily: 'Inter, sans-serif',
+        primaryColor: '#e7eeff',
+        primaryBorderColor: '#8CA9FF',
+        primaryTextColor: '#1d2740',
+        lineColor: '#5b7cf0',
+        secondaryColor: '#d7eff6',
+        tertiaryColor: '#eef3ff',
+        clusterBkg: '#eef3ff',
+        edgeLabelBackground: '#ffffff'
+      }
+    });
+    mermaid.run({ querySelector: '.mermaid' }).then(attachPanzoom).catch(console.error);
+  }
+</script>
+
+<!-- Syntax highlighting: highlight.js gives each Python block an editor look (colour-coded tokens + line numbers) -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/styles/atom-one-light.min.css">
+<style>
+  /* keep the glass background; only borrow highlight.js token colours */
+  .codewrap pre code.hljs{background:transparent;padding:0;color:#2b3a5f}
+  /* editor window dots in the code header (on-palette, no purple) */
+  .code-head::before{content:"";width:10px;height:10px;border-radius:50%;flex:none;
+    background:#8CA9FF;box-shadow:16px 0 0 #86d0e0, 32px 0 0 #5b7cf0;margin-right:44px}
+  /* line-number gutter */
+  .hljs-ln{border-collapse:collapse}
+  .hljs-ln td{padding:0;line-height:1.55}
+  .hljs-ln-numbers{text-align:right;color:#9aa6c4;border-right:1px solid rgba(140,169,255,.35);
+    padding-right:12px !important;-webkit-user-select:none;user-select:none;width:1%;white-space:nowrap}
+  .hljs-ln-code{padding-left:14px !important}
+  /* on-palette token colours (cool blues/teal, never purple) */
+  .hljs-keyword,.hljs-built_in{color:#3f63d8;font-weight:600}
+  .hljs-string,.hljs-meta-string{color:#1d8f73}
+  .hljs-number{color:#b9692a}
+  .hljs-comment{color:#8a96b3;font-style:italic}
+  .hljs-title,.hljs-title.function_,.hljs-section{color:#2f6fb4}
+  .hljs-params{color:#33455f}
+  .hljs-attr,.hljs-attribute{color:#2f9bb4}
+  .hljs-meta{color:#7a86a6}
+
+  /* ===== moon icon (CSS crescent, resolution-independent) ===== */
+  .appbar .moon{width:26px;height:26px;flex:none;border-radius:50%;
+    background:linear-gradient(145deg,#d4ddff,#8CA9FF);
+    -webkit-mask:radial-gradient(circle at 72% 32%, transparent 53%, #000 54%);
+    mask:radial-gradient(circle at 72% 32%, transparent 53%, #000 54%);
+    filter:drop-shadow(2px 2px 3px var(--shadow-dark));}
+
+  /* ===== conjoined surface: ~65% neumorphism + ~35% glassmorphism ===== */
+  .glass{box-shadow:9px 9px 22px var(--shadow-dark),-9px -9px 22px var(--shadow-light),0 8px 26px rgba(60,90,170,.08)}
+  .glass-strong{box-shadow:7px 7px 18px var(--shadow-dark),-7px -7px 18px var(--shadow-light)}
+  .neu-inset{box-shadow:inset 5px 5px 12px var(--shadow-dark),inset -5px -5px 12px var(--shadow-light)}
+  .num-badge{box-shadow:5px 5px 12px var(--shadow-dark),-5px -5px 12px var(--shadow-light)}
+
+  /* ===== code: deeply embedded high-class neumorphic well ===== */
+  .codewrap{background:rgba(247,250,255,0.42);backdrop-filter:blur(12px) saturate(150%);
+    -webkit-backdrop-filter:blur(12px) saturate(150%);border:1px solid rgba(255,255,255,0.55);
+    box-shadow:inset 6px 6px 14px var(--shadow-dark),inset -6px -6px 14px var(--shadow-light),
+               0 2px 8px rgba(60,90,170,.06)}
+  .code-head{background:rgba(255,255,255,0.42);border-bottom:1px solid rgba(140,169,255,.28)}
+  .codewrap pre{background:transparent !important;backdrop-filter:none}
+
+  /* ===== mobile friendliness ===== */
+  @media(max-width:600px){
+    .layout{padding:12px 10px 132px;gap:14px}
+    .appbar{padding:9px 13px;gap:9px}
+    .appbar .crumb{display:none}
+    .appbar .brand{font-size:.9rem}
+    header[id]{padding:22px 18px !important}
+    header h1{font-size:1.5rem !important}
+    main section{padding:20px 16px !important}
+    section table{display:block;overflow-x:auto}
+    .flow-stage{height:300px}
+    pre{font-size:.72rem;padding:13px 14px}
+    .grid-2{grid-template-columns:1fr}
+    .dock{bottom:10px;gap:.3rem;padding:.4rem .5rem;max-width:96vw}
+    .dock .chip{padding:.34rem .55rem;font-size:.74rem}
+    .dock .chip.num{width:30px;height:30px}
+  }
+  @media(max-width:400px){
+    header h1{font-size:1.32rem !important}
+    .num-badge{width:40px;height:40px;font-size:1.05rem}
+  }
+</style>
+<script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/highlight.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/highlightjs-line-numbers.js@2.8.0/dist/highlightjs-line-numbers.min.js"></script>
+<script>
+  if (window.hljs){
+    document.querySelectorAll('.codewrap pre code').forEach(el => {
+      // leave the plain environment list (libraries) un-highlighted
+      if (el.textContent.trim().startsWith('rasterio gdal')) return;
+      el.classList.add('language-python');
+      hljs.highlightElement(el);
+    });
+    if (hljs.initLineNumbersOnLoad){ hljs.initLineNumbersOnLoad(); }
+  }
+</script>
+</body>
+</html>
